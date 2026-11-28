@@ -196,8 +196,8 @@ private val GGUF_SETTINGS = listOf(
   ),
   GgufSetting(
     key = "vk_disable_int_dot",
-    label = "Vulkan: disable integer dot product",
-    description = "Forces the float matmul path for quantized weights. Restart the app to apply.",
+    label = "Vulkan: disable quantized mat-vec (MMVQ)",
+    description = "Forces the float mat-vec path for quantized weights (GGML_VK_DISABLE_MMVQ). Restart the app to apply.",
     type = GgufSettingType.SWITCH,
     defaultBool = false,
   ),

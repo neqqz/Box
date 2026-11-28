@@ -135,7 +135,7 @@ object LlamaCppModelHelper : LlmModelHelper {
         mapOf(
           "vk_disable_f16" to "GGML_VK_DISABLE_F16",
           "vk_disable_fusion" to "GGML_VK_DISABLE_FUSION",
-          "vk_disable_int_dot" to "GGML_VK_DISABLE_INTEGER_DOT_PRODUCT",
+          "vk_disable_int_dot" to "GGML_VK_DISABLE_MMVQ",
         ).forEach { (key, env) ->
           if (prefs.getBoolean(key, false)) android.system.Os.setenv(env, "1", true)
         }
