@@ -30,7 +30,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
-import com.google.ai.edge.gallery.ui.llmchat.LlmChatModelHelper
+import com.google.ai.edge.gallery.runtime.runtimeHelper
 import com.google.ai.edge.gallery.ui.llmchat.LlmModelInstance
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatus
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
@@ -183,7 +183,7 @@ constructor(@ApplicationContext private val appContext: Context) : ViewModel() {
 
   fun resetConversation(model: Model, tools: List<ToolProvider>) {
     _isResettingConversation.value = true
-    LlmChatModelHelper.resetConversation(
+    model.runtimeHelper.resetConversation(
       model = model,
       supportImage = false,
       supportAudio = false,
@@ -207,10 +207,10 @@ constructor(@ApplicationContext private val appContext: Context) : ViewModel() {
         model = model,
         status = ModelInitializationStatus(status = ModelInitializationStatusType.NOT_INITIALIZED),
       )
-      LlmChatModelHelper.cleanUp(
+      model.runtimeHelper.cleanUp(
         model = model,
         onDone = {
-          LlmChatModelHelper.initialize(
+          model.runtimeHelper.initialize(
             context = context,
             model = model,
             supportImage = false,
