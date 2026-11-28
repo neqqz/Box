@@ -56,7 +56,7 @@ android {
     minSdk = 33
     targetSdk = 37
     versionCode = 51
-    versionName = "3.5.7"
+    versionName = "3.5.8"
 
     // Needed for HuggingFace auth workflows.
     // Use the scheme of the "Redirect URLs" in HuggingFace app.
