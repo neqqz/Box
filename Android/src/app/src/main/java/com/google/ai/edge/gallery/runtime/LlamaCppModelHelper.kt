@@ -159,7 +159,8 @@ object LlamaCppModelHelper : LlmModelHelper {
             useMmap = prefs.getBoolean("llama_use_mmap", false),
             useMlock = prefs.getBoolean("llama_use_mlock", false),
             nGpuLayers = nGpuLayers,
-            numThreadsBatch = availableProcessors,
+            // Leave 2 cores free: using all of them during prefill starved the UI thread (ANR on send).
+            numThreadsBatch = (availableProcessors - 2).coerceAtLeast(numThreads),
             kvCacheQ8 = prefs.getBoolean("llama_kv_cache_q8", false),
         )
 
