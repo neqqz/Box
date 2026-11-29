@@ -120,10 +120,8 @@ object LlamaCppModelHelper : LlmModelHelper {
             key = ConfigKeys.ACCELERATOR, defaultValue = Accelerator.CPU.label
         )
         val prefs = context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
-        // Qwen 3.5 4B Q4_K_M device-loses Adreno 710 when every layer is offloaded
-        // with our llama.cpp build. Keep GPU acceleration but leave headroom.
         val nGpuLayers = if (accelerator == Accelerator.GPU.label) {
-            prefs.getInt("llama_gpu_layers", 32)
+            prefs.getInt("llama_gpu_layers", 99)
         } else {
             0
         }
