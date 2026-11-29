@@ -141,26 +141,12 @@ object LlamaCppModelHelper : LlmModelHelper {
             configuredThreads.coerceAtMost(availableProcessors)
         }
         val configuredCtx = prefs.getInt("llama_context_size", 0)
-        // Auto context: shrink when free RAM can't hold the weights twice (Adreno shares RAM with the GPU,
-        // so offloaded weights still count against the app and lmkd kills it).
-        val autoCtx = run {
-            val mi = android.app.ActivityManager.MemoryInfo()
-            (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mi)
-            val fileBytes = java.io.File(modelPath).length()
-            val headroom = mi.availMem - fileBytes * 2
-            Log.d(TAG, "avail=${mi.availMem shr 20}MB model=${fileBytes shr 20}MB headroom=${headroom shr 20}MB")
-            when {
-                headroom > (2L shl 30) -> 4096L
-                headroom > (1L shl 30) -> 2048L
-                else -> 1024L
-            }
-        }
 
         val params = SmolLM.InferenceParams(
             temperature = temperature,
             topP = topP,
             topK = topK,
-            contextSize = if (configuredCtx > 0) configuredCtx.toLong() else autoCtx,
+            contextSize = if (configuredCtx > 0) configuredCtx.toLong() else null,
             numThreads = numThreads,
             useMmap = prefs.getBoolean("llama_use_mmap", false),
             useMlock = prefs.getBoolean("llama_use_mlock", false),

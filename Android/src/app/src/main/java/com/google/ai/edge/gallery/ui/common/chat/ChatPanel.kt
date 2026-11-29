@@ -332,6 +332,7 @@ fun ChatPanel(
           itemsIndexed(
             items = messages,
             key = { index, message -> "${index}_${message.side}_${message.type}" },
+            contentType = { _, message -> message.type },
           ) { index, message ->
             val imageHistoryCurIndex = remember { mutableIntStateOf(0) }
             var showCopyButton by remember { mutableStateOf(false) }
