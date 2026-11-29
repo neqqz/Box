@@ -68,7 +68,6 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     }
 
     llama_model_params model_params = llama_model_default_params();
-#ifdef BOX_LLAMA_HAS_LOAD_MODE
     if (useMmap && useMlock) {
         model_params.load_mode = LLAMA_LOAD_MODE_MMAP_MLOCK;
     } else if (useMmap) {
@@ -78,11 +77,6 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     } else {
         model_params.load_mode = LLAMA_LOAD_MODE_NONE;
     }
-#else
-    // Older llama.cpp (the pinned Vulkan build) uses separate booleans.
-    model_params.use_mmap = useMmap;
-    model_params.use_mlock = useMlock;
-#endif
     model_params.n_gpu_layers = nGpuLayers;
     _model = llama_model_load_from_file(model_path, model_params);
     if (!_model && nGpuLayers > 0) {
@@ -123,13 +117,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     _sampler = llama_sampler_chain_init(sampler_params);
 
     if (repeatPenalty > 1.0f) {
-#ifdef BOX_LLAMA_PENALTIES_HAS_VOCAB
-        int32_t n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(_model));
-        llama_sampler_chain_add(_sampler, llama_sampler_init_penalties(n_vocab, 256, repeatPenalty, 0.0f, 0.0f));
-#else
-        // Older llama.cpp does not take the vocabulary size here.
         llama_sampler_chain_add(_sampler, llama_sampler_init_penalties(256, repeatPenalty, 0.0f, 0.0f));
-#endif
     }
 
     if (topK > 0) {

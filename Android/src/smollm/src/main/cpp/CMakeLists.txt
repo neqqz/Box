@@ -33,32 +33,6 @@ set(GGML_DIR ${LLAMA_DIR}/ggml)
 set(COMMON_DIR ${LLAMA_DIR}/common)
 set(VENDOR_DIR ${LLAMA_DIR}/vendor)
 
-# The llama.cpp submodule is pinned to an older commit for its Vulkan backend.
-# Detect which C API that commit exposes so LLMInference.cpp can compile against
-# both the older and newer llama.h layouts.
-include(CheckCXXSourceCompiles)
-set(CMAKE_REQUIRED_INCLUDES "${LLAMA_DIR}/include")
-set(CMAKE_REQUIRED_FLAGS "-std=c++17")
-check_cxx_source_compiles("
-#include <llama.h>
-int main() {
-  llama_model_params params{};
-  params.load_mode = LLAMA_LOAD_MODE_NONE;
-  (void)params;
-  return 0;
-}
-" BOX_LLAMA_HAS_LOAD_MODE)
-check_cxx_source_compiles("
-#include <llama.h>
-int main() {
-  using Result = decltype(llama_sampler_init_penalties(1, 1, 1.0f, 0.0f, 0.0f));
-  (void)sizeof(Result);
-  return 0;
-}
-" BOX_LLAMA_PENALTIES_HAS_VOCAB)
-unset(CMAKE_REQUIRED_INCLUDES)
-unset(CMAKE_REQUIRED_FLAGS)
-
 target_compile_options(
         llama
         PUBLIC
@@ -103,12 +77,6 @@ function(build_library target_name)
             PUBLIC
             -ffunction-sections -fdata-sections
     )
-    if (BOX_LLAMA_HAS_LOAD_MODE)
-        target_compile_definitions(${target_name} PUBLIC BOX_LLAMA_HAS_LOAD_MODE=1)
-    endif()
-    if (BOX_LLAMA_PENALTIES_HAS_VOCAB)
-        target_compile_definitions(${target_name} PUBLIC BOX_LLAMA_PENALTIES_HAS_VOCAB=1)
-    endif()
     target_link_libraries(
             ${target_name}
             android log llama
