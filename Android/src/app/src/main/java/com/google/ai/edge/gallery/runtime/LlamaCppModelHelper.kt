@@ -120,8 +120,10 @@ object LlamaCppModelHelper : LlmModelHelper {
             key = ConfigKeys.ACCELERATOR, defaultValue = Accelerator.CPU.label
         )
         val prefs = context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+        // Qwen 3.5 4B Q4_K_M device-loses Adreno 710 when every layer is offloaded
+        // with our llama.cpp build. Keep GPU acceleration but leave headroom.
         val nGpuLayers = if (accelerator == Accelerator.GPU.label) {
-            prefs.getInt("llama_gpu_layers", 99)
+            prefs.getInt("llama_gpu_layers", 32)
         } else {
             0
         }
@@ -245,23 +247,46 @@ object LlamaCppModelHelper : LlmModelHelper {
 
         val activeTools = toolsByModel[model.name].orEmpty()
         if (activeTools.isEmpty()) {
-            engine.generateResponse(
-                query = input,
-                onToken = { partialResponse ->
-                    resultListener(partialResponse, false, null)
-                },
-                onComplete = { _ ->
-                    // Send the final delta (empty string) with done=true
-                    resultListener("", true, null)
-                },
-                onCancelled = {
-                    resultListener("", true, null)
-                },
-                onError = { e ->
-                    Log.e(TAG, "Inference error", e)
-                    onError(e.message ?: "Inference error")
-                }
-            )
+            fun generate(onFailure: (String) -> Unit) {
+                engine.generateResponse(
+                    query = input,
+                    onToken = { partialResponse ->
+                        resultListener(partialResponse, false, null)
+                    },
+                    onComplete = { _ ->
+                        // Send the final delta (empty string) with done=true
+                        resultListener("", true, null)
+                    },
+                    onCancelled = {
+                        resultListener("", true, null)
+                    },
+                    onError = { e ->
+                        val message = e.message.orEmpty()
+                        val gpuLayers = engine.lastLoadParams?.nGpuLayers ?: 0
+                        val isVulkanFailure = gpuLayers > 0 && (
+                            message.contains("vk::", ignoreCase = true) ||
+                            message.contains("vulkan", ignoreCase = true) ||
+                            message.contains("device lost", ignoreCase = true) ||
+                            message.contains("ErrorDeviceLost", ignoreCase = true)
+                        )
+                        val modelPath = engine.lastModelPath
+                        if (isVulkanFailure && modelPath != null) {
+                            Log.w(TAG, "Vulkan failed (nGpuLayers=$gpuLayers), retrying this request on CPU", e)
+                            val cpuParams = (engine.lastLoadParams ?: SmolLM.InferenceParams()).copy(nGpuLayers = 0)
+                            engine.resetConversation(
+                                modelPath = modelPath,
+                                params = cpuParams,
+                                systemPrompt = engine.lastSystemPrompt,
+                                onSuccess = { generate(onFailure = onError) },
+                                onError = { resetError -> onFailure(resetError.message ?: "Inference error") },
+                            )
+                        } else {
+                            onFailure(message.ifEmpty { "Inference error" })
+                        }
+                    }
+                )
+            }
+            generate(onFailure = onError)
             return
         }
 
