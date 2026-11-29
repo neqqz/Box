@@ -175,31 +175,10 @@ private val GGUF_SETTINGS = listOf(
   GgufSetting(
     key = "llama_gpu_layers",
     label = "GPU layers",
-    description = "Model layers offloaded to GPU when accelerator is GPU. Lower if a model fails on GPU.",
+    description = "Model layers offloaded to the GPU when a chat's accelerator is set to GPU. All is fastest; lower it only if a model fails to load on GPU.",
     type = GgufSettingType.INT_DROPDOWN,
-    options = listOf("All" to 99, "64" to 64, "48" to 48, "32" to 32, "24" to 24, "16" to 16, "8" to 8, "0 (CPU only)" to 0),
+    options = listOf("All" to 99, "32" to 32, "24" to 24, "16" to 16, "12" to 12, "8" to 8, "4" to 4),
     defaultInt = 99,
-  ),
-  GgufSetting(
-    key = "vk_disable_f16",
-    label = "Vulkan: disable FP16",
-    description = "Workaround for garbage output on some Adreno/Turnip drivers. Restart the app to apply.",
-    type = GgufSettingType.SWITCH,
-    defaultBool = false,
-  ),
-  GgufSetting(
-    key = "vk_disable_fusion",
-    label = "Vulkan: disable op fusion",
-    description = "Workaround for wrong results from fused kernels. Restart the app to apply.",
-    type = GgufSettingType.SWITCH,
-    defaultBool = false,
-  ),
-  GgufSetting(
-    key = "vk_disable_int_dot",
-    label = "Vulkan: disable quantized mat-vec (MMVQ)",
-    description = "Forces the float mat-vec path for quantized weights (GGML_VK_DISABLE_MMVQ). Restart the app to apply.",
-    type = GgufSettingType.SWITCH,
-    defaultBool = false,
   ),
   GgufSetting(
     key = "llama_use_mmap",

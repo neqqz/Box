@@ -131,26 +131,6 @@ object LlamaCppModelHelper : LlmModelHelper {
 
         val engine = LlamaCppEngine()
         engines[model.name] = engine
-        // ggml-vulkan reads these once at device init, so they only take effect on a fresh process.
-        mapOf(
-          "vk_disable_f16" to "GGML_VK_DISABLE_F16",
-          "vk_disable_fusion" to "GGML_VK_DISABLE_FUSION",
-          "vk_disable_int_dot" to "GGML_VK_DISABLE_MMVQ",
-        ).forEach { (key, env) ->
-          if (prefs.getBoolean(key, false)) android.system.Os.setenv(env, "1", true)
-        }
-        if (nGpuLayers > 0) {
-          // Adreno 710 (driver 0800.70) device-loses / hangs the GPU with these paths enabled.
-          // Keep Vulkan offload on, but force the safe shader/queue configuration.
-          mapOf(
-            "GGML_VK_DISABLE_ASYNC" to "1",          // broken async queue -> ErrorDeviceLost
-            "GGML_VK_DISABLE_COOPMAT" to "1",        // cooperative matrix unreliable on Adreno
-            "GGML_VK_DISABLE_COOPMAT2" to "1",
-            "GGML_VK_DISABLE_MMVQ" to "1",           // quantized mat-vec shader device-loses
-            "GGML_VK_MAX_NODES_PER_SUBMIT" to "16",  // short submits, avoid watchdog timeout
-          ).forEach { (env, value) -> android.system.Os.setenv(env, value, true) }
-          Log.d(TAG, "Applied Adreno-safe Vulkan profile for GGUF GPU offload")
-        }
         engine.loadBackends(context.applicationInfo.nativeLibraryDir ?: "")
 
         val availableProcessors = Runtime.getRuntime().availableProcessors()
@@ -171,8 +151,7 @@ object LlamaCppModelHelper : LlmModelHelper {
             useMmap = prefs.getBoolean("llama_use_mmap", false),
             useMlock = prefs.getBoolean("llama_use_mlock", false),
             nGpuLayers = nGpuLayers,
-            // Leave 2 cores free: using all of them during prefill starved the UI thread (ANR on send).
-            numThreadsBatch = (availableProcessors - 2).coerceAtLeast(numThreads),
+            numThreadsBatch = availableProcessors,
             kvCacheQ8 = prefs.getBoolean("llama_kv_cache_q8", false),
         )
 

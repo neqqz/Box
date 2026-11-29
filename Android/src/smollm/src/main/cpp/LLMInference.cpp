@@ -97,13 +97,10 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = contextSize;
-    // Cap GPU batch/ubatch to prevent kgsl-3d0 gpu timeout / vk::DeviceLostError on Adreno Gen 7.
-    ctx_params.n_batch = (nGpuLayers > 0)
-        ? std::min<uint32_t>(ctx_params.n_ctx, 256)
-        : std::min<uint32_t>(ctx_params.n_ctx, 2048);
-    ctx_params.n_ubatch = (nGpuLayers > 0) ? 16 : 512;
-    // FlashAttention fails shader linking on stock Adreno 710 (0800.70) Vulkan driver.
-    ctx_params.flash_attn_type = (nGpuLayers > 0) ? LLAMA_FLASH_ATTN_TYPE_DISABLED : LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    // Match Box 3.5.8: same batch sizes and FlashAttention probe as the original APK.
+    ctx_params.n_batch = std::min<uint32_t>(ctx_params.n_ctx, 2048);
+    ctx_params.n_ubatch = 512;
+    ctx_params.flash_attn_type = (nGpuLayers > 0) ? LLAMA_FLASH_ATTN_TYPE_AUTO : LLAMA_FLASH_ATTN_TYPE_ENABLED;
     ctx_params.n_threads = nThreads;
     ctx_params.n_threads_batch = (nThreadsBatch > 0) ? nThreadsBatch : nThreads;
     // Q8 KV on Vulkan/Adreno hits CPU fallbacks (SIGSEGV in mul_mat), keep F16 when offloading.
