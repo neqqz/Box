@@ -67,6 +67,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         ggml_backend_load_all();
     }
 
+    // Reconstructed from the original Box 3.5.8 libsmollm.so.
     llama_model_params model_params = llama_model_default_params();
     if (useMmap && useMlock) {
         model_params.load_mode = LLAMA_LOAD_MODE_MMAP_MLOCK;
@@ -78,12 +79,20 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         model_params.load_mode = LLAMA_LOAD_MODE_NONE;
     }
     model_params.n_gpu_layers = nGpuLayers;
-    _model = llama_model_load_from_file(model_path, model_params);
-    if (!_model && nGpuLayers > 0) {
-        LOGe("GPU load failed, retrying on CPU");
-        model_params.n_gpu_layers = 0;
-        _model = llama_model_load_from_file(model_path, model_params);
+    // CPU mode: explicit device list (CPU + ACCEL only) so Vulkan is never touched.
+    std::vector<ggml_backend_dev_t> devices;
+    if (nGpuLayers <= 0) {
+        for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
+            ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+            auto type = ggml_backend_dev_type(dev);
+            if (type == GGML_BACKEND_DEVICE_TYPE_CPU || type == GGML_BACKEND_DEVICE_TYPE_ACCEL) {
+                devices.push_back(dev);
+            }
+        }
+        devices.push_back(nullptr);
+        model_params.devices = devices.data();
     }
+    _model = llama_model_load_from_file(model_path, model_params);
     if (!_model) {
         LOGe("failed to load model from %s", model_path);
         throw std::runtime_error("loadModel() failed");
@@ -91,20 +100,14 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = contextSize;
-    // Match Box 3.5.8: same batch sizes and FlashAttention probe as the original APK.
-    ctx_params.n_batch = std::min<uint32_t>(ctx_params.n_ctx, 2048);
-    ctx_params.n_ubatch = 512;
-    ctx_params.flash_attn_type = (nGpuLayers > 0) ? LLAMA_FLASH_ATTN_TYPE_AUTO : LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    ctx_params.n_batch = contextSize;
     ctx_params.n_threads = nThreads;
     ctx_params.n_threads_batch = (nThreadsBatch > 0) ? nThreadsBatch : nThreads;
-    // Q8 KV on Vulkan/Adreno hits CPU fallbacks (SIGSEGV in mul_mat), keep F16 when offloading.
-    if (kvCacheQ8 && nGpuLayers == 0) {
+    if (kvCacheQ8) {
         ctx_params.type_k = GGML_TYPE_Q8_0;
         ctx_params.type_v = GGML_TYPE_Q8_0;
     }
     ctx_params.no_perf = true;
-    // CPU mode must stay CPU-only: otherwise the scheduler still offloads big prefill matmuls to Vulkan.
-    ctx_params.op_offload = (nGpuLayers > 0);
     _nGpuLayers = nGpuLayers;
     _ctx = llama_init_from_model(_model, ctx_params);
     if (!_ctx) {
@@ -156,6 +159,16 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     }
 
     this->_storeChats = storeChats;
+
+    // Warmup: one BOS decode builds the graph / compiles shaders now, not on the first user token.
+    llama_token bos = llama_vocab_bos(llama_model_get_vocab(_model));
+    if (bos != LLAMA_TOKEN_NULL) {
+        llama_batch warm = llama_batch_get_one(&bos, 1);
+        if (llama_decode(_ctx, warm) != 0) {
+            __android_log_print(ANDROID_LOG_WARN, TAG, "warmup decode failed (non-fatal)");
+        }
+        llama_memory_clear(llama_get_memory(_ctx), true);
+    }
 }
 
 void
