@@ -139,6 +139,18 @@ object LlamaCppModelHelper : LlmModelHelper {
         ).forEach { (key, env) ->
           if (prefs.getBoolean(key, false)) android.system.Os.setenv(env, "1", true)
         }
+        if (nGpuLayers > 0) {
+          // Adreno 710 (driver 0800.70) device-loses / hangs the GPU with these paths enabled.
+          // Keep Vulkan offload on, but force the safe shader/queue configuration.
+          mapOf(
+            "GGML_VK_DISABLE_ASYNC" to "1",          // broken async queue -> ErrorDeviceLost
+            "GGML_VK_DISABLE_COOPMAT" to "1",        // cooperative matrix unreliable on Adreno
+            "GGML_VK_DISABLE_COOPMAT2" to "1",
+            "GGML_VK_DISABLE_MMVQ" to "1",           // quantized mat-vec shader device-loses
+            "GGML_VK_MAX_NODES_PER_SUBMIT" to "16",  // short submits, avoid watchdog timeout
+          ).forEach { (env, value) -> android.system.Os.setenv(env, value, true) }
+          Log.d(TAG, "Applied Adreno-safe Vulkan profile for GGUF GPU offload")
+        }
         engine.loadBackends(context.applicationInfo.nativeLibraryDir ?: "")
 
         val availableProcessors = Runtime.getRuntime().availableProcessors()

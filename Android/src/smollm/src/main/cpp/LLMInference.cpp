@@ -335,7 +335,17 @@ LLMInference::completionLoop() {
     }
 
     auto start = ggml_time_us();
-    if (llama_decode(_ctx, *_batch) < 0) {
+    int decodeResult = -1;
+    try {
+        decodeResult = llama_decode(_ctx, *_batch);
+    } catch (...) {
+        // A Vulkan device loss can be thrown from deep inside ggml instead of
+        // being reported as a negative return value. Mark the context as doomed
+        // so the destructor never calls llama_free() on a lost Vulkan device.
+        if (_nGpuLayers > 0) _gpuFailed = true;
+        throw;
+    }
+    if (decodeResult < 0) {
         if (_nGpuLayers > 0) _gpuFailed = true;
         throw std::runtime_error("llama_decode() failed");
     }
