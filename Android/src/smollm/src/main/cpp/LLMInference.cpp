@@ -169,7 +169,6 @@ LLMInference::addChatMessage(const char *message, const char *role) {
 
 void
 LLMInference::resetChat() {
-    if (_gpuFailed) return; // device likely lost: touching the context could abort()
     for (auto &m : _messages) {
         free(const_cast<char *>(m.role));
         free(const_cast<char *>(m.content));
@@ -335,18 +334,8 @@ LLMInference::completionLoop() {
     }
 
     auto start = ggml_time_us();
-    int decodeResult = -1;
-    try {
-        decodeResult = llama_decode(_ctx, *_batch);
-    } catch (...) {
-        // A Vulkan device loss can be thrown from deep inside ggml instead of
-        // being reported as a negative return value. Mark the context as doomed
-        // so the destructor never calls llama_free() on a lost Vulkan device.
-        if (_nGpuLayers > 0) _gpuFailed = true;
-        throw;
-    }
+    int decodeResult = llama_decode(_ctx, *_batch);
     if (decodeResult < 0) {
-        if (_nGpuLayers > 0) _gpuFailed = true;
         throw std::runtime_error("llama_decode() failed");
     }
 
@@ -408,14 +397,8 @@ LLMInference::~LLMInference() {
         free(const_cast<char *>(message.role));
         free(const_cast<char *>(message.content));
     }
-    // After a Vulkan device loss ggml throws from inside the (noexcept) llama_context destructor -> std::terminate.
-    // Leaking the context is the lesser evil; the app must survive to show the error.
-    if (_gpuFailed) {
-        LOGe("GPU failed earlier; skipping llama_free/model_free to avoid abort (leaking)");
-    } else {
-        if (_ctx) llama_free(_ctx);
-        if (_model) llama_model_free(_model);
-    }
+    if (_ctx) llama_free(_ctx);
+    if (_model) llama_model_free(_model);
     delete _batch;
     if (_sampler) llama_sampler_free(_sampler);
 }

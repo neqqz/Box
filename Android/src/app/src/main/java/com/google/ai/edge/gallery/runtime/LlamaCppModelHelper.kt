@@ -259,28 +259,7 @@ object LlamaCppModelHelper : LlmModelHelper {
                         resultListener("", true, null)
                     },
                     onError = { e ->
-                        val message = e.message.orEmpty()
-                        val gpuLayers = engine.lastLoadParams?.nGpuLayers ?: 0
-                        val isVulkanFailure = gpuLayers > 0 && (
-                            message.contains("vk::", ignoreCase = true) ||
-                            message.contains("vulkan", ignoreCase = true) ||
-                            message.contains("device lost", ignoreCase = true) ||
-                            message.contains("ErrorDeviceLost", ignoreCase = true)
-                        )
-                        val modelPath = engine.lastModelPath
-                        if (isVulkanFailure && modelPath != null) {
-                            Log.w(TAG, "Vulkan failed (nGpuLayers=$gpuLayers), retrying this request on CPU", e)
-                            val cpuParams = (engine.lastLoadParams ?: SmolLM.InferenceParams()).copy(nGpuLayers = 0)
-                            engine.resetConversation(
-                                modelPath = modelPath,
-                                params = cpuParams,
-                                systemPrompt = engine.lastSystemPrompt,
-                                onSuccess = { generate(onFailure = onError) },
-                                onError = { resetError -> onFailure(resetError.message ?: "Inference error") },
-                            )
-                        } else {
-                            onFailure(message.ifEmpty { "Inference error" })
-                        }
+                        onFailure(e.message.orEmpty().ifEmpty { "Inference error" })
                     }
                 )
             }
