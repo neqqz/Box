@@ -163,16 +163,18 @@ class LlamaCppEngine {
                 lastLoadParams = params
                 lastModelPath = modelPath
                 lastSystemPrompt = systemPrompt
-                // Close and reopen — this clears the KV cache and message history
-                // but the OS keeps model pages in memory so reload is fast
-                try {
-                    instance.close()
-                } catch (_: Throwable) {}
-                instance = SmolLM()
-                if (lastNativeLibDir.isNotEmpty()) {
-                    instance.loadBackends(lastNativeLibDir)
+                // Fast path: clear history + KV cache in place, no weight reload.
+                val cleared = instance.isLoaded() && runCatching { instance.resetChat() }.isSuccess
+                if (!cleared) {
+                    try {
+                        instance.close()
+                    } catch (_: Throwable) {}
+                    instance = SmolLM()
+                    if (lastNativeLibDir.isNotEmpty()) {
+                        instance.loadBackends(lastNativeLibDir)
+                    }
+                    instance.load(modelPath, params)
                 }
-                instance.load(modelPath, params)
 
                 if (systemPrompt.isNotBlank()) {
                     instance.addSystemPrompt(systemPrompt)

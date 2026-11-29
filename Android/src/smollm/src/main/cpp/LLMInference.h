@@ -14,6 +14,7 @@ public:
                    int nGpuLayers = 0, int nThreadsBatch = -1, bool kvCacheQ8 = false);
     void addChatMessage(const char *message, const char *role);
     void prewarmHistory();
+    void resetChat();
     float getResponseGenerationTime() const;
     int getContextSizeUsed() const;
     void startCompletion(const char *query);

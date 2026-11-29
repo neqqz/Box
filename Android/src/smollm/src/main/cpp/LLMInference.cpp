@@ -168,6 +168,21 @@ LLMInference::addChatMessage(const char *message, const char *role) {
 }
 
 void
+LLMInference::resetChat() {
+    if (_gpuFailed) return; // device likely lost: touching the context could abort()
+    for (auto &m : _messages) {
+        free(const_cast<char *>(m.role));
+        free(const_cast<char *>(m.content));
+    }
+    _messages.clear();
+    _response.clear();
+    _cacheResponseTokens.clear();
+    _nCtxUsed = 0;
+    if (_ctx) llama_memory_clear(llama_get_memory(_ctx), true);
+    if (_sampler) llama_sampler_reset(_sampler);
+}
+
+void
 LLMInference::prewarmHistory() {
     if (!_ctx || !_model || _messages.empty()) return;
 
