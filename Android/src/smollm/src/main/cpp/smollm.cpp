@@ -8,8 +8,18 @@
 #define TAG "[smollm-jni]"
 #define LOGw(...) __android_log_print(ANDROID_LOG_WARN, TAG, __VA_ARGS__)
 
+// Prompt Lab calls resetConversation() before every request, which creates a new
+// SmolLM instance and calls initBackends() again. Reloading ggml-vulkan repeatedly
+// registers duplicate backend devices and device-loses the Adreno GPU. Backends
+// are process-wide, so load them exactly once.
+static bool g_backendsInitialized = false;
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject /*unused*/, jstring nativeLibDir) {
+    if (g_backendsInitialized) {
+        return;
+    }
+    g_backendsInitialized = true;
     const char* dirCstr = nativeLibDir ? env->GetStringUTFChars(nativeLibDir, nullptr) : nullptr;
     if (dirCstr && dirCstr[0] != '\0') {
         ggml_backend_load_all_from_path(dirCstr);
