@@ -120,7 +120,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     _sampler = llama_sampler_chain_init(sampler_params);
 
     if (repeatPenalty > 1.0f) {
-        llama_sampler_chain_add(_sampler, llama_sampler_init_penalties(256, repeatPenalty, 0.0f, 0.0f));
+        llama_sampler_chain_add(_sampler, llama_sampler_init_penalties(llama_vocab_n_tokens(llama_model_get_vocab(_model)), 256, repeatPenalty, 0.0f, 0.0f));
     }
 
     if (topK > 0) {
