@@ -50,6 +50,12 @@ jobs:
         working-directory: Android/src
         run: ./gradlew --no-daemon assembleRelease
 
+      - name: Native lib fingerprint (diagnostics)
+        run: |
+          mkdir -p "$RUNNER_TEMP/fp" && cd "$RUNNER_TEMP/fp"
+          unzip -qo "$GITHUB_WORKSPACE"/Android/src/app/build/outputs/apk/release/*.apk 'lib/arm64-v8a/*' || true
+          "$GITHUB_WORKSPACE"/scripts/lib_fingerprint.sh lib/arm64-v8a | sed 's/^/FP /'
+
       - uses: actions/upload-artifact@v4
         with:
           name: box-apk
