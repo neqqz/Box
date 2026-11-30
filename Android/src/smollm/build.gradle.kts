@@ -23,7 +23,6 @@ android {
                 arguments += "-DBUILD_SHARED_LIBS=ON"
                 arguments += "-DLLAMA_BUILD_COMMON=OFF"
                 arguments += "-DLLAMA_CURL=OFF"
-                arguments += "-DGGML_LLAMAFILE=OFF"
             }
         }
     }
