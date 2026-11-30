@@ -135,11 +135,9 @@ object LlamaCppModelHelper : LlmModelHelper {
 
         val availableProcessors = Runtime.getRuntime().availableProcessors()
         val configuredThreads = prefs.getInt("llama_num_threads", 0)
-        val numThreads = if (configuredThreads <= 0) {
-            (availableProcessors / 2).coerceIn(4, 8)
-        } else {
-            configuredThreads.coerceAtMost(availableProcessors)
-        }
+        // Original clamps both branches to 4..8.
+        val numThreads = (if (configuredThreads <= 0) availableProcessors / 2
+        else configuredThreads.coerceAtMost(availableProcessors)).coerceIn(4, 8)
         val configuredCtx = prefs.getInt("llama_context_size", 0)
 
         val params = SmolLM.InferenceParams(
