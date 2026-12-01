@@ -131,15 +131,6 @@ object LlamaCppModelHelper : LlmModelHelper {
 
         val engine = LlamaCppEngine()
         engines[model.name] = engine
-        // Opt-in debug switches (all off = original behaviour). ggml-vulkan reads env once per process.
-        mapOf(
-          "vk_disable_f16" to "GGML_VK_DISABLE_F16",
-          "vk_disable_fusion" to "GGML_VK_DISABLE_FUSION",
-          "vk_disable_int_dot" to "GGML_VK_DISABLE_MMVQ",
-          "vk_disable_async" to "GGML_VK_DISABLE_ASYNC",
-        ).forEach { (key, env) ->
-          if (prefs.getBoolean(key, false)) android.system.Os.setenv(env, "1", true)
-        }
         engine.loadBackends(context.applicationInfo.nativeLibraryDir ?: "")
 
         val availableProcessors = Runtime.getRuntime().availableProcessors()
