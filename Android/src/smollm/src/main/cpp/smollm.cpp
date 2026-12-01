@@ -1,5 +1,6 @@
 #include "LLMInference.h"
 #include "ggml-backend.h"
+#include "llama.h"
 #include <android/log.h>
 #include <cstdlib>
 #include <jni.h>
@@ -14,12 +15,23 @@
 // are process-wide, so load them exactly once.
 static bool g_backendsInitialized = false;
 
+// The original routes llama.cpp/ggml logs to logcat under "[ggml]"; without this they go to
+// stderr, which Android drops, and Vulkan device/pipeline errors are invisible.
+static void ggmlLogToAndroid(enum ggml_log_level level, const char* text, void* /*user*/) {
+    int prio = ANDROID_LOG_INFO;
+    if (level == GGML_LOG_LEVEL_ERROR) prio = ANDROID_LOG_ERROR;
+    else if (level == GGML_LOG_LEVEL_WARN) prio = ANDROID_LOG_WARN;
+    else if (level == GGML_LOG_LEVEL_DEBUG) prio = ANDROID_LOG_DEBUG;
+    __android_log_print(prio, "[ggml]", "%s", text);
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject /*unused*/, jstring nativeLibDir) {
     if (g_backendsInitialized) {
         return;
     }
     g_backendsInitialized = true;
+    llama_log_set(ggmlLogToAndroid, nullptr);
     const char* dirCstr = nativeLibDir ? env->GetStringUTFChars(nativeLibDir, nullptr) : nullptr;
     if (dirCstr && dirCstr[0] != '\0') {
         ggml_backend_load_all_from_path(dirCstr);
