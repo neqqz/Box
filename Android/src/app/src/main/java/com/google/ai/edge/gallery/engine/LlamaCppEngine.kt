@@ -163,9 +163,8 @@ class LlamaCppEngine {
                 lastLoadParams = params
                 lastModelPath = modelPath
                 lastSystemPrompt = systemPrompt
-                // Same as the original: full close → new SmolLM → load. In-place KV clear on a live
-                // Vulkan context was our own deviation.
-                isModelLoaded.set(false)
+                // Close and reopen — this clears the KV cache and message history
+                // but the OS keeps model pages in memory so reload is fast
                 try {
                     instance.close()
                 } catch (_: Throwable) {}

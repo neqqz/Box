@@ -99,12 +99,6 @@ class SmolLM {
         addChatMessage("assistant", message)
     }
 
-    /** Clears chat history and KV cache without reloading the model. */
-    fun resetChat() {
-        verifyHandle()
-        resetChat(nativePtr)
-    }
-
     fun prewarmHistory() {
         verifyHandle()
         prewarmHistory(nativePtr)
@@ -173,7 +167,6 @@ class SmolLM {
     ): Long
 
     private external fun addChatMessage(modelPtr: Long, message: String, role: String)
-    private external fun resetChat(modelPtr: Long)
     private external fun prewarmHistory(modelPtr: Long)
     private external fun getResponseGenerationSpeed(modelPtr: Long): Float
     private external fun getContextSizeUsed(modelPtr: Long): Int

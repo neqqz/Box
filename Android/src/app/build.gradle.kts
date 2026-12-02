@@ -47,8 +47,6 @@ fun getProps(propName: String): String {
 
 android {
   namespace = "com.google.ai.edge.gallery"
-  // Without this AGP cannot find llvm-strip and ships every .so unstripped (libllama 40 MB vs 2.8 MB in the original).
-  ndkVersion = "27.2.12479018"
   compileSdk {
     version = release(37) { minorApiLevel = 2 }
   }
@@ -83,7 +81,7 @@ android {
 
   buildTypes {
     release {
-      isMinifyEnabled = true
+      isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig =
           if (getProps("KEYSTORE_PASS").isNotEmpty()) signingConfigs.getByName("release")

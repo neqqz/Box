@@ -135,9 +135,11 @@ object LlamaCppModelHelper : LlmModelHelper {
 
         val availableProcessors = Runtime.getRuntime().availableProcessors()
         val configuredThreads = prefs.getInt("llama_num_threads", 0)
-        // Original clamps both branches to 4..8.
-        val numThreads = (if (configuredThreads <= 0) availableProcessors / 2
-        else configuredThreads.coerceAtMost(availableProcessors)).coerceIn(4, 8)
+        val numThreads = if (configuredThreads <= 0) {
+            (availableProcessors / 2).coerceIn(4, 8)
+        } else {
+            configuredThreads.coerceAtMost(availableProcessors)
+        }
         val configuredCtx = prefs.getInt("llama_context_size", 0)
 
         val params = SmolLM.InferenceParams(
@@ -257,7 +259,28 @@ object LlamaCppModelHelper : LlmModelHelper {
                         resultListener("", true, null)
                     },
                     onError = { e ->
-                        onFailure(e.message.orEmpty().ifEmpty { "Inference error" })
+                        val message = e.message.orEmpty()
+                        val gpuLayers = engine.lastLoadParams?.nGpuLayers ?: 0
+                        val isVulkanFailure = gpuLayers > 0 && (
+                            message.contains("vk::", ignoreCase = true) ||
+                            message.contains("vulkan", ignoreCase = true) ||
+                            message.contains("device lost", ignoreCase = true) ||
+                            message.contains("ErrorDeviceLost", ignoreCase = true)
+                        )
+                        val modelPath = engine.lastModelPath
+                        if (isVulkanFailure && modelPath != null) {
+                            Log.w(TAG, "Vulkan failed (nGpuLayers=$gpuLayers), retrying this request on CPU", e)
+                            val cpuParams = (engine.lastLoadParams ?: SmolLM.InferenceParams()).copy(nGpuLayers = 0)
+                            engine.resetConversation(
+                                modelPath = modelPath,
+                                params = cpuParams,
+                                systemPrompt = engine.lastSystemPrompt,
+                                onSuccess = { generate(onFailure = onError) },
+                                onError = { resetError -> onFailure(resetError.message ?: "Inference error") },
+                            )
+                        } else {
+                            onFailure(message.ifEmpty { "Inference error" })
+                        }
                     }
                 )
             }
