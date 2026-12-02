@@ -257,7 +257,7 @@ class TranslatorViewModel @Inject constructor() : ViewModel() {
         arr
       }
       if (samples.isEmpty()) {
-        _uiState.update { it.copy(phase = TranslatorPhase.IDLE, activeSide = null, hint = "No speech captured.") }
+        _uiState.update { it.copy(phase = TranslatorPhase.IDLE, activeSide = null, hint = "No speech detected. Speak clearly after tapping the mic. If this persists, check the microphone privacy toggle in Android Settings → Privacy.") }
         return@launch
       }
 

@@ -689,7 +689,7 @@ private fun BoxAssistScreen(
           onClick = { camPermLauncher.launch(Manifest.permission.CAMERA) },
           modifier = Modifier.align(Alignment.Center),
         ) {
-          Text("Grant Camera Permission")
+          Text("Box Assist needs the camera. Please grant camera permission.")
         }
       } else {
         AndroidView(

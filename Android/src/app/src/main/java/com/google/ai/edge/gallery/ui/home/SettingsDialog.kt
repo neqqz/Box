@@ -1120,6 +1120,7 @@ private fun ChatPrefsSection(context: Context) {
     PrefSwitchRow(prefs, "haptic_on_send", false, "Haptic feedback on send", "Vibrate briefly when a message is sent.")
     PrefSwitchRow(prefs, "confirm_before_clear", true, "Confirm before clearing chat", "Show a confirmation dialog before the reset button clears the conversation.")
     PrefSwitchRow(prefs, "auto_collapse_thinking", true, "Auto-collapse thinking blocks", "Automatically collapse the model's reasoning block when generation finishes.")
+    PrefSwitchRow(prefs, "realtime_tts", false, "Real-time voice reply", "Speak each sentence of the AI's reply as it is generated rather than waiting for the full response. Works best with shorter answers.")
   }
 }
 

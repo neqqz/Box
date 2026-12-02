@@ -211,21 +211,45 @@ fun ChatPanel(
     }
   }
   var prevInProgress by remember { mutableStateOf(false) }
+  var spokenUpTo by remember { mutableIntStateOf(0) }
+  // Original strips markdown before speaking.
+  fun clean(t: String) = t
+    .replace(Regex("#+\\s"), "")
+    .replace(Regex("\\*{1,3}(.+?)\\*{1,3}"), "$1")
+    .replace(Regex("`+[^`]*`+"), "")
+    .trim()
+  fun voicePrefs() = context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+  fun lastAgentText() = (messages.lastOrNull() as? ChatMessageText)
+    ?.takeIf { it.side == ChatSide.AGENT }?.content.orEmpty()
+  // Real-time voice reply: speak each finished sentence while the answer streams in.
+  val streamText = lastAgentText()
+  LaunchedEffect(streamText, uiState.inProgress) {
+    val prefs = voicePrefs()
+    if (!uiState.inProgress || !ttsReady || !prefs.getBoolean("realtime_tts", false) ||
+      !prefs.getBoolean("voice_reply_enabled", false)) return@LaunchedEffect
+    if (spokenUpTo > streamText.length) spokenUpTo = 0
+    val end = streamText.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
+    if (end >= spokenUpTo) {
+      val chunk = clean(streamText.substring(spokenUpTo, end + 1))
+      spokenUpTo = end + 1
+      if (chunk.isNotEmpty()) tts?.speak(chunk, TextToSpeech.QUEUE_ADD, null, "voice_reply_stream")
+    }
+  }
   LaunchedEffect(uiState.inProgress) {
     val finished = prevInProgress && !uiState.inProgress
     prevInProgress = uiState.inProgress
-    if (finished && ttsReady) {
-      val voiceReply = context
-        .getSharedPreferences("box_settings", Context.MODE_PRIVATE)
-        .getBoolean("voice_reply_enabled", false)
-      val replyText = (messages.lastOrNull() as? ChatMessageText)
-        ?.takeIf { it.side == ChatSide.AGENT }
-        ?.content
-        ?.trim()
-      if (voiceReply && !replyText.isNullOrEmpty()) {
-        tts?.speak(replyText, TextToSpeech.QUEUE_FLUSH, null, "box_chat_${System.currentTimeMillis()}")
-      }
+    if (!finished || !ttsReady) { if (uiState.inProgress) spokenUpTo = 0; return@LaunchedEffect }
+    val prefs = voicePrefs()
+    if (!prefs.getBoolean("voice_reply_enabled", false)) return@LaunchedEffect
+    val full = lastAgentText()
+    if (prefs.getBoolean("realtime_tts", false)) {
+      val rest = clean(full.substring(minOf(spokenUpTo, full.length)))
+      if (rest.isNotEmpty()) tts?.speak(rest, TextToSpeech.QUEUE_ADD, null, "voice_reply_stream")
+    } else {
+      val text = clean(full)
+      if (text.isNotEmpty()) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "voice_reply")
     }
+    spokenUpTo = 0
   }
 
   var showImageLimitBanner by remember { mutableStateOf(false) }
