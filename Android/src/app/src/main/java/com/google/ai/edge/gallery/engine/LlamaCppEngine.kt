@@ -163,18 +163,17 @@ class LlamaCppEngine {
                 lastLoadParams = params
                 lastModelPath = modelPath
                 lastSystemPrompt = systemPrompt
-                // Fast path: clear history + KV cache in place, no weight reload.
-                val cleared = instance.isLoaded() && runCatching { instance.resetChat() }.isSuccess
-                if (!cleared) {
-                    try {
-                        instance.close()
-                    } catch (_: Throwable) {}
-                    instance = SmolLM()
-                    if (lastNativeLibDir.isNotEmpty()) {
-                        instance.loadBackends(lastNativeLibDir)
-                    }
-                    instance.load(modelPath, params)
+                // Same as the original: full close → new SmolLM → load. In-place KV clear on a live
+                // Vulkan context was our own deviation.
+                isModelLoaded.set(false)
+                try {
+                    instance.close()
+                } catch (_: Throwable) {}
+                instance = SmolLM()
+                if (lastNativeLibDir.isNotEmpty()) {
+                    instance.loadBackends(lastNativeLibDir)
                 }
+                instance.load(modelPath, params)
 
                 if (systemPrompt.isNotBlank()) {
                     instance.addSystemPrompt(systemPrompt)
