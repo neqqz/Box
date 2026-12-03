@@ -183,6 +183,12 @@ fun MessageInputText(
   showStopButtonWhenInProgress: Boolean = false,
   onImageLimitExceeded: () -> Unit = {},
   showDocumentPicker: Boolean = false,
+  onVoiceInputToggle: (() -> Unit)? = null,
+  isVoiceInputActive: Boolean = false,
+  onVoiceReplyToggle: (() -> Unit)? = null,
+  isVoiceReplyActive: Boolean = false,
+  onLiveCameraToggle: (() -> Unit)? = null,
+  isLiveCameraActive: Boolean = false,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -199,12 +205,6 @@ fun MessageInputText(
   var hasFrontCamera by remember { mutableStateOf(false) }
   val sensorObserver = remember { SensorObserver(context) }
   var pendingDocument by remember { mutableStateOf<Pair<String, String>?>(null) }
-  var voiceReplyEnabled by remember {
-    mutableStateOf(
-      context.getSharedPreferences("box_settings", android.content.Context.MODE_PRIVATE)
-        .getBoolean("voice_reply_enabled", false)
-    )
-  }
 
   val updatePickedImages: (List<Bitmap>) -> Unit = { bitmaps ->
     val isAiCore = modelManagerUiState.selectedModel.runtimeType == RuntimeType.AICORE
@@ -643,75 +643,70 @@ fun MessageInputText(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                  // Mic (voice input / audio clip).
-                  IconButton(
-                    enabled = !inProgress && !isResettingSession,
-                    onClick = {
-                      when (PackageManager.PERMISSION_GRANTED) {
-                        ContextCompat.checkSelfPermission(
-                          context,
-                          Manifest.permission.RECORD_AUDIO,
-                        ) -> {
-                          handleClickRecordAudioClip()
-                        }
-                        else -> {
-                          recordAudioClipsPermissionLauncher.launch(
-                            Manifest.permission.RECORD_AUDIO
-                          )
-                        }
-                      }
-                    },
-                  ) {
-                    Icon(
-                      Icons.Rounded.Mic,
-                      contentDescription = "Voice input toggle",
-                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                  // Mic (voice dictation toggle).
+                  if (onVoiceInputToggle != null) {
+                    IconButton(
+                      enabled = !inProgress && !isResettingSession,
+                      onClick = onVoiceInputToggle,
+                      colors =
+                        IconButtonDefaults.iconButtonColors(
+                          containerColor =
+                            if (isVoiceInputActive) MaterialTheme.colorScheme.error
+                            else Color.Transparent,
+                          contentColor =
+                            if (isVoiceInputActive) MaterialTheme.colorScheme.onError
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                      Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = "Voice input toggle",
+                      )
+                    }
                   }
 
                   // Speaker (voice reply toggle).
-                  IconButton(
-                    onClick = {
-                      voiceReplyEnabled = !voiceReplyEnabled
-                      context
-                        .getSharedPreferences("box_settings", android.content.Context.MODE_PRIVATE)
-                        .edit()
-                        .putBoolean("voice_reply_enabled", voiceReplyEnabled)
-                        .apply()
-                    },
-                  ) {
-                    Icon(
-                      if (voiceReplyEnabled) Icons.AutoMirrored.Rounded.VolumeUp
-                      else Icons.AutoMirrored.Rounded.VolumeOff,
-                      contentDescription = "Voice reply toggle",
-                      tint =
-                        if (voiceReplyEnabled) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                  if (onVoiceReplyToggle != null) {
+                    IconButton(
+                      onClick = onVoiceReplyToggle,
+                      colors =
+                        IconButtonDefaults.iconButtonColors(
+                          containerColor =
+                            if (isVoiceReplyActive) MaterialTheme.colorScheme.primaryContainer
+                            else Color.Transparent,
+                          contentColor =
+                            if (isVoiceReplyActive) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                      Icon(
+                        if (isVoiceReplyActive) Icons.AutoMirrored.Rounded.VolumeUp
+                        else Icons.AutoMirrored.Rounded.VolumeOff,
+                        contentDescription = "Voice reply toggle",
+                      )
+                    }
                   }
 
-                  // Camera.
-                  IconButton(
-                    enabled = !inProgress && !isResettingSession,
-                    onClick = {
-                      when (PackageManager.PERMISSION_GRANTED) {
-                        ContextCompat.checkSelfPermission(
-                          context,
-                          Manifest.permission.CAMERA,
-                        ) -> {
-                          showCameraCaptureBottomSheet = true
-                        }
-                        else -> {
-                          takePicturePermissionLauncher.launch(Manifest.permission.CAMERA)
-                        }
-                      }
-                    },
-                  ) {
-                    Icon(
-                      Icons.Rounded.Videocam,
-                      contentDescription = "Camera",
-                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                  // Live camera mode toggle.
+                  if (onLiveCameraToggle != null) {
+                    IconButton(
+                      enabled = !inProgress && !isResettingSession,
+                      onClick = onLiveCameraToggle,
+                      colors =
+                        IconButtonDefaults.iconButtonColors(
+                          containerColor =
+                            if (isLiveCameraActive) MaterialTheme.colorScheme.tertiaryContainer
+                            else Color.Transparent,
+                          contentColor =
+                            if (isLiveCameraActive) MaterialTheme.colorScheme.onTertiaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                      Icon(
+                        Icons.Rounded.Videocam,
+                        contentDescription = "Live camera mode",
+                      )
+                    }
                   }
 
                   // Stop button.

@@ -16,9 +16,20 @@
 
 package com.google.ai.edge.gallery.ui.common.chat
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -47,6 +58,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -86,6 +98,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.ContextCompat
+import com.google.ai.edge.gallery.ui.common.LiveCameraView
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -219,6 +234,82 @@ fun ChatPanel(
     .replace(Regex("`+[^`]*`+"), "")
     .trim()
   fun voicePrefs() = context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+  var isVoiceReplyActive by remember {
+    mutableStateOf(voicePrefs().getBoolean("voice_reply_enabled", false))
+  }
+  var isVoiceInputActive by remember { mutableStateOf(false) }
+  var isLiveCameraActive by remember { mutableStateOf(false) }
+  var latestCameraFrame by remember { mutableStateOf<Bitmap?>(null) }
+
+  val speechRecognizer = remember {
+    if (SpeechRecognizer.isRecognitionAvailable(context)) {
+      SpeechRecognizer.createSpeechRecognizer(context)
+    } else {
+      null
+    }
+  }
+  DisposableEffect(speechRecognizer) {
+    onDispose {
+      speechRecognizer?.destroy()
+    }
+  }
+
+  fun startSpeechDictation() {
+    val recognizer = speechRecognizer
+    if (recognizer == null) {
+      Toast.makeText(context, "Speech recognition is not available on this device.", Toast.LENGTH_SHORT).show()
+      return
+    }
+    tts?.stop()
+    val baseText = curMessage.trimEnd()
+    recognizer.setRecognitionListener(
+      object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onError(error: Int) {
+          isVoiceInputActive = false
+          val msg = if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+            "No speech detected. Speak clearly after tapping the mic. If this persists, check the microphone privacy toggle in Android Settings → Privacy."
+          } else {
+            "Recognition error: $error"
+          }
+          Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+        override fun onResults(results: Bundle?) {
+          isVoiceInputActive = false
+          val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+          if (spoken.isNotBlank()) {
+            curMessage = if (baseText.isEmpty()) spoken else "$baseText $spoken"
+          }
+        }
+        override fun onPartialResults(partialResults: Bundle?) {
+          val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+          if (partial.isNotBlank()) {
+            curMessage = if (baseText.isEmpty()) partial else "$baseText $partial"
+          }
+        }
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+      }
+    )
+    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+      putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+      putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+    }
+    isVoiceInputActive = true
+    recognizer.startListening(intent)
+  }
+
+  val recordAudioPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      if (granted) {
+        startSpeechDictation()
+      } else {
+        Toast.makeText(context, "Microphone permission is required for voice input.", Toast.LENGTH_SHORT).show()
+      }
+    }
   fun lastAgentText() = (messages.lastOrNull() as? ChatMessageText)
     ?.takeIf { it.side == ChatSide.AGENT }?.content.orEmpty()
   // Real-time voice reply: speak each finished sentence while the answer streams in.
@@ -632,6 +723,15 @@ fun ChatPanel(
         )
       }
 
+      if (isLiveCameraActive) {
+        LiveCameraView(
+          onBitmap = { bitmap, _ -> latestCameraFrame = bitmap },
+          modifier = Modifier.fillMaxWidth().height(300.dp),
+          preferredSize = 512,
+          cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA,
+        )
+      }
+
       aboveInputComposable(selectedModel)
 
       MessageInputText(
@@ -651,7 +751,19 @@ fun ChatPanel(
           if (chatPrefs.getBoolean("haptic_on_send", false)) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
           }
-          onSendMessage(selectedModel, it)
+          val frame = if (isLiveCameraActive) latestCameraFrame else null
+          val messagesToSend = if (frame != null && it.none { m -> m is ChatMessageImage }) {
+            listOf(
+              ChatMessageImage(
+                bitmaps = listOf(frame),
+                imageBitMaps = listOf(frame.asImageBitmap()),
+                side = ChatSide.USER,
+              )
+            ) + it
+          } else {
+            it
+          }
+          onSendMessage(selectedModel, messagesToSend)
           curMessage = ""
           // Hide software keyboard.
           focusManager.clearFocus()
@@ -686,6 +798,36 @@ fun ChatPanel(
         showDocumentPicker = task.id == BuiltInTaskId.LLM_CHAT,
         showStopButtonWhenInProgress = showStopButtonInInputWhenInProgress,
         onImageLimitExceeded = { showImageLimitBanner = true },
+        onVoiceInputToggle = {
+          if (isVoiceInputActive) {
+            isVoiceInputActive = false
+            speechRecognizer?.stopListening()
+          } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startSpeechDictation()
+          } else {
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+          }
+        },
+        isVoiceInputActive = isVoiceInputActive,
+        onVoiceReplyToggle = {
+          isVoiceReplyActive = !isVoiceReplyActive
+          voicePrefs().edit().putBoolean("voice_reply_enabled", isVoiceReplyActive).apply()
+          if (!isVoiceReplyActive) {
+            tts?.stop()
+          }
+        },
+        isVoiceReplyActive = isVoiceReplyActive,
+        onLiveCameraToggle = if (selectedModel.llmSupportImage) {
+          {
+            isLiveCameraActive = !isLiveCameraActive
+            if (!isLiveCameraActive) {
+              latestCameraFrame = null
+            }
+          }
+        } else {
+          null
+        },
+        isLiveCameraActive = isLiveCameraActive,
       )
     }
   }
