@@ -821,11 +821,18 @@ private fun CustomThemeSection(context: Context) {
           }
         }
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("Monochrome accents", style = MaterialTheme.typography.bodySmall)
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text("Match accent everywhere", style = MaterialTheme.typography.bodySmall)
+            Text(
+              "Use your chosen accent for all UI roles. Off = hue-adjacent companion colors for secondary/tertiary slots.",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
           androidx.compose.material3.Switch(
             checked = currentMono,
             onCheckedChange = { ThemeSettings.setMonochromeAccents(context, it) },
@@ -854,11 +861,18 @@ private fun CustomThemeSection(context: Context) {
           }
         }
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("Monochrome accents", style = MaterialTheme.typography.bodySmall)
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text("Match accent everywhere", style = MaterialTheme.typography.bodySmall)
+            Text(
+              "Use your chosen accent for all UI roles. Off = hue-adjacent companion colors for secondary/tertiary slots.",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
           androidx.compose.material3.Switch(
             checked = currentMono,
             onCheckedChange = { ThemeSettings.setMonochromeAccents(context, it) },
@@ -1231,6 +1245,11 @@ private fun BoxAssistSettingsSection(context: Context) {
         if (speechRate <= 0.01f) "Speech rate: System" else "Speech rate: ${String.format("%.2f", speechRate)}×",
         style = MaterialTheme.typography.bodySmall,
       )
+      Text(
+        "How fast callouts are spoken. System keeps your device Text-to-speech rate.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
       Slider(
         value = speechRate,
         onValueChange = {
@@ -1283,18 +1302,31 @@ private fun BoxAssistSettingsSection(context: Context) {
       )
     }
     Column {
+      Text("Live callout amount", style = MaterialTheme.typography.bodySmall)
       Text(
-        "Live callout threshold: ${(threshold * 100).roundToInt()}%",
-        style = MaterialTheme.typography.bodySmall,
+        "How readily Live mode calls things out. More = catches more but with more mistakes; fewer = only confident detections.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      Slider(
-        value = threshold,
-        onValueChange = {
-          threshold = it
-          prefs.edit().putFloat("boxassist_score_threshold", it).apply()
-        },
-        valueRange = 0.15f..0.7f,
-      )
+      FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        listOf(
+          "More" to 0.2f,
+          "Balanced" to 0.3f,
+          "Fewer, surer" to 0.45f,
+        ).forEach { (label, preset) ->
+          FilterChip(
+            selected = kotlin.math.abs(threshold - preset) < 0.01f,
+            onClick = {
+              threshold = preset
+              prefs.edit().putFloat("boxassist_score_threshold", preset).apply()
+            },
+            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+          )
+        }
+      }
     }
   }
 }
