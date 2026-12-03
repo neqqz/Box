@@ -320,7 +320,11 @@ fun GlobalModelManager(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
               )
             }
-            items(modelsInCategory, key = { "${category}_${it.name}" }) { model ->
+            items(
+              items = modelsInCategory,
+              key = { "${category}_${it.name}" },
+              contentType = { "model_item" },
+            ) { model ->
               val expanded = modelItemExpandedStates.getOrDefault(model.name, true)
               ModelItem(
                 model = model,
@@ -338,7 +342,7 @@ fun GlobalModelManager(
 
         // Imported models.
         if (importedModels.isNotEmpty()) {
-          item(key = "imported_models_label") {
+          item(key = "imported_models_label", contentType = "section_title") {
             Text(
               stringResource(R.string.model_list_imported_models_title),
               color = MaterialTheme.colorScheme.onSurface,
@@ -347,7 +351,11 @@ fun GlobalModelManager(
             )
           }
         }
-        items(importedModels.distinctBy { it.name }, key = { "imported_${it.name}" }) { model ->
+        items(
+          items = importedModels.distinctBy { it.name },
+          key = { "imported_${it.name}" },
+          contentType = { "model_item" },
+        ) { model ->
           ModelItem(
             model = model,
             task = null,

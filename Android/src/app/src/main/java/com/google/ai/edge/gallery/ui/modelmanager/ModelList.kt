@@ -168,7 +168,7 @@ fun ModelList(
       state = listState,
     ) {
       // Task header area.
-      item(key = "taskHeader") {
+      item(key = "taskHeader", contentType = "taskHeader") {
         Spacer(modifier = Modifier.height(32.dp))
         Column(
           verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -244,7 +244,7 @@ fun ModelList(
 
       // Title for recommended models.
       if (!models.isEmpty())
-        item(key = "recommendedModelsTitle") {
+        item(key = "recommendedModelsTitle", contentType = "sectionTitle") {
           Text(
             stringResource(R.string.model_list_recommended_models_title),
             color = MaterialTheme.colorScheme.onSurface,
@@ -257,8 +257,18 @@ fun ModelList(
           )
         }
 
+      val itemRevealModifier =
+        if (modelListProgress < 1f) {
+          Modifier.graphicsLayer {
+            alpha = modelListProgress
+            translationY = (CONTENT_ANIMATION_OFFSET * (1 - modelListProgress)).toPx()
+          }
+        } else {
+          Modifier
+        }
+
       // List of models within a task.
-      items(items = models) { model ->
+      items(items = models, key = { it.name }, contentType = { "model_item" }) { model ->
         val expanded = modelItemExpandedStates.getOrDefault(model.name, null)
         ModelItem(
           model = model,
@@ -268,17 +278,13 @@ fun ModelList(
           onBenchmarkClicked = onBenchmarkClicked,
           expanded = expanded,
           onExpanded = { modelItemExpandedStates[model.name] = it },
-          modifier =
-            Modifier.graphicsLayer {
-              alpha = modelListProgress
-              translationY = (CONTENT_ANIMATION_OFFSET * (1 - modelListProgress)).toPx()
-            },
+          modifier = itemRevealModifier,
         )
       }
 
       // Title for imported models.
       if (importedModels.isNotEmpty()) {
-        item(key = "importedModelsTitle") {
+        item(key = "importedModelsTitle", contentType = "sectionTitle") {
           Text(
             stringResource(R.string.model_list_imported_models_title),
             color = MaterialTheme.colorScheme.onSurface,
@@ -286,30 +292,21 @@ fun ModelList(
             modifier =
               Modifier.padding(horizontal = 16.dp)
                 .padding(top = 32.dp, bottom = 8.dp)
-                .graphicsLayer {
-                  alpha = modelListProgress
-                  translationY = (CONTENT_ANIMATION_OFFSET * (1 - modelListProgress)).toPx()
-                },
+                .then(itemRevealModifier),
           )
         }
       }
 
       // List of imported models within a task.
-      items(items = importedModels, key = { it.name }) { model ->
-        Box {
-          ModelItem(
-            model = model,
-            task = task,
-            modelManagerViewModel = modelManagerViewModel,
-            onModelClicked = onModelClicked,
-            onBenchmarkClicked = onBenchmarkClicked,
-            modifier =
-              Modifier.graphicsLayer {
-                alpha = modelListProgress
-                translationY = (CONTENT_ANIMATION_OFFSET * (1 - modelListProgress)).toPx()
-              },
-          )
-        }
+      items(items = importedModels, key = { it.name }, contentType = { "model_item" }) { model ->
+        ModelItem(
+          model = model,
+          task = task,
+          modelManagerViewModel = modelManagerViewModel,
+          onModelClicked = onModelClicked,
+          onBenchmarkClicked = onBenchmarkClicked,
+          modifier = itemRevealModifier,
+        )
       }
     }
 
