@@ -126,29 +126,8 @@ object LlmChatModelHelper : LlmModelHelper {
         )
     try {
       ExperimentalFlags.enableSpeculativeDecoding = enableSpeculativeDecoding
-      var activeBackend: Backend = preferredBackend
-      val engine =
-        try {
-          Engine(engineConfig).also { it.initialize() }
-        } catch (e: Exception) {
-          ExperimentalFlags.enableSpeculativeDecoding = false
-          if (preferredBackend is Backend.GPU) {
-            Log.w(TAG, "GPU init failed (${e.message}), retrying with CPU")
-            activeBackend = Backend.CPU()
-            val cpuConfig =
-              EngineConfig(
-                modelPath = modelPath,
-                backend = activeBackend,
-                visionBackend = if (shouldEnableImage) Backend.CPU() else null,
-                audioBackend = if (shouldEnableAudio) Backend.CPU() else null,
-                maxNumTokens = maxTokens,
-                cacheDir = engineConfig.cacheDir,
-              )
-            Engine(cpuConfig).also { it.initialize() }
-          } else {
-            throw e
-          }
-        }
+      val engine = Engine(engineConfig)
+      engine.initialize()
       ExperimentalFlags.enableSpeculativeDecoding = false
 
       ExperimentalFlags.enableConversationConstrainedDecoding =
@@ -157,7 +136,7 @@ object LlmChatModelHelper : LlmModelHelper {
         engine.createConversation(
           ConversationConfig(
             samplerConfig =
-              if (activeBackend is Backend.NPU) {
+              if (preferredBackend is Backend.NPU) {
                 null
               } else {
                 SamplerConfig(
