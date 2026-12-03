@@ -1,11 +1,13 @@
 #include "LLMInference.h"
 #include "ggml-backend.h"
+#include "llama.h"
 #include <android/log.h>
 #include <cstdlib>
 #include <jni.h>
 #include <string>
 
 #define TAG "[smollm-jni]"
+#define LOGi(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define LOGw(...) __android_log_print(ANDROID_LOG_WARN, TAG, __VA_ARGS__)
 
 // Prompt Lab calls resetConversation() before every request, which creates a new
@@ -14,14 +16,31 @@
 // are process-wide, so load them exactly once.
 static bool g_backendsInitialized = false;
 
+static void ggmlLogToAndroid(enum ggml_log_level level, const char* text, void* /*user*/) {
+    int prio = ANDROID_LOG_INFO;
+    if (level == GGML_LOG_LEVEL_ERROR) prio = ANDROID_LOG_ERROR;
+    else if (level == GGML_LOG_LEVEL_WARN) prio = ANDROID_LOG_WARN;
+    else if (level == GGML_LOG_LEVEL_DEBUG) prio = ANDROID_LOG_DEBUG;
+    __android_log_print(prio, "[ggml]", "%s", text);
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject /*unused*/, jstring nativeLibDir) {
     if (g_backendsInitialized) {
         return;
     }
     g_backendsInitialized = true;
+    llama_log_set(ggmlLogToAndroid, nullptr);
+
+    // Work around Adreno Vulkan driver faults/timeouts (kgsl-3d0 gpu timeout / coopmat shader issues).
+    setenv("GGML_VK_DISABLE_COOPMAT", "1", 0);
+    setenv("GGML_VK_DISABLE_COOPMAT2", "1", 0);
+    setenv("GGML_VK_DISABLE_ASYNC", "1", 0);
+    setenv("GGML_VK_MAX_NODES_PER_SUBMIT", "16", 0);
+
     const char* dirCstr = nativeLibDir ? env->GetStringUTFChars(nativeLibDir, nullptr) : nullptr;
     if (dirCstr && dirCstr[0] != '\0') {
+        LOGi("loading ggml backends from %s", dirCstr);
         ggml_backend_load_all_from_path(dirCstr);
     } else {
         LOGw("nativeLibDir empty; falling back to ggml_backend_load_all() (likely loads nothing on Android)");
@@ -30,6 +49,17 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject /*unus
     if (dirCstr) {
         env->ReleaseStringUTFChars(nativeLibDir, dirCstr);
     }
+    size_t count = ggml_backend_dev_count();
+    LOGi("loaded %zu ggml backend device(s)", count);
+    for (size_t i = 0; i < count; ++i) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        if (dev) {
+            const char* name = ggml_backend_dev_name(dev);
+            const char* desc = ggml_backend_dev_description(dev);
+            LOGi("  dev[%zu]: name=%s desc=%s type=%d",
+                 i, name ? name : "(null)", desc ? desc : "(null)", (int) ggml_backend_dev_type(dev));
+        }
+    }
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -37,11 +67,14 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_getGpuDeviceName(JNIEnv* env, jobject /*
     size_t count = ggml_backend_dev_count();
     for (size_t i = 0; i < count; ++i) {
         ggml_backend_dev_t dev = ggml_backend_dev_get(i);
-        if (dev && ggml_backend_dev_type(dev) == GGML_BACKEND_DEVICE_TYPE_GPU) {
-            const char* desc = ggml_backend_dev_description(dev);
-            const char* name = ggml_backend_dev_name(dev);
-            std::string label = (desc && desc[0] != '\0') ? desc : (name ? name : "");
-            return env->NewStringUTF(label.c_str());
+        if (dev) {
+            auto type = ggml_backend_dev_type(dev);
+            if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) {
+                const char* desc = ggml_backend_dev_description(dev);
+                const char* name = ggml_backend_dev_name(dev);
+                std::string label = (desc && desc[0] != '\0') ? desc : (name ? name : "");
+                return env->NewStringUTF(label.c_str());
+            }
         }
     }
     return env->NewStringUTF("");

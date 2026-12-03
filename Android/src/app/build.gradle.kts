@@ -47,6 +47,8 @@ fun getProps(propName: String): String {
 
 android {
   namespace = "com.google.ai.edge.gallery"
+  // Without this AGP cannot find llvm-strip and ships every .so unstripped (libllama 40 MB vs 2.8 MB in the original).
+  ndkVersion = "27.2.12479018"
   compileSdk {
     version = release(37) { minorApiLevel = 2 }
   }
@@ -55,7 +57,7 @@ android {
     applicationId = "com.box.gallery"
     minSdk = 33
     targetSdk = 37
-    versionCode = 51
+    versionCode = 52
     versionName = "3.5.8"
 
     // Needed for HuggingFace auth workflows.
@@ -76,12 +78,18 @@ android {
       storePassword = getProps("KEYSTORE_PASS")
       keyAlias = getProps("ALIAS_NAME")
       keyPassword = getProps("ALIAS_PASS")
+      enableV3Signing = true
+      enableV4Signing = true
+    }
+    getByName("debug") {
+      enableV3Signing = true
+      enableV4Signing = true
     }
   }
 
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig =
           if (getProps("KEYSTORE_PASS").isNotEmpty()) signingConfigs.getByName("release")

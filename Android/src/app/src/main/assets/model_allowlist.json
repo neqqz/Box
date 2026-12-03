@@ -611,6 +611,59 @@
         "accelerators": "cpu,gpu"
       },
       "taskTypes": ["llm_chat", "llm_prompt_lab"]
+    },
+    {
+      "name": "Qwen3-0.6B",
+      "modelId": "litert-community/Qwen3-0.6B",
+      "modelFile": "Qwen3-0.6B.litertlm",
+      "description": "**Tiny and quick.** Alibaba's smallest Qwen3 — fast replies and a small download, good for short questions, rewriting and simple tasks. It can show its reasoning in a <think> block before answering. Text only. 586 MB · Apache-2.0.",
+      "sizeInBytes": 614236160,
+      "commitHash": "4c0f158768e8ed6b3cebc54e617732e9b1d819ae",
+      "defaultConfig": {
+        "topK": 20,
+        "topP": 0.95,
+        "temperature": 0.6,
+        "maxContextLength": 1280,
+        "maxTokens": 1280,
+        "accelerators": "cpu,gpu"
+      },
+      "taskTypes": ["llm_chat", "llm_prompt_lab"]
+    },
+    {
+      "name": "Qwen3-1.7B",
+      "modelId": "litert-community/Qwen3-1.7B",
+      "modelFile": "Qwen3_1.7B.litertlm",
+      "description": "**A good everyday small model.** Alibaba's Qwen3 at 1.7B — noticeably more capable than the 0.6B for writing, summaries and reasoning, while still fitting most phones. It can show its reasoning in a <think> block before answering. Text only. 2.0 GB · Apache-2.0.",
+      "sizeInBytes": 2056729520,
+      "minDeviceMemoryInGb": 6,
+      "commitHash": "a7c86d78bf2c5d309d900967a845d8325629d8b9",
+      "defaultConfig": {
+        "topK": 20,
+        "topP": 0.95,
+        "temperature": 0.6,
+        "maxContextLength": 1280,
+        "maxTokens": 1280,
+        "accelerators": "cpu,gpu"
+      },
+      "taskTypes": ["llm_chat", "llm_prompt_lab"]
+    },
+    {
+      "name": "Qwen3-4B-Instruct-2507",
+      "modelId": "litert-community/Qwen3-4B-Instruct-2507",
+      "modelFile": "qwen3_4b_instruct_2507_mixed_int4.litertlm",
+      "description": "**Strong chat for the size.** Alibaba's 4B Qwen3 Instruct (July 2025 update) answers directly without a thinking step, and is much stronger than the small models for writing, analysis and following instructions. Needs a capable phone: 2.7 GB download, **8 GB+ RAM**, and replies are slower. Text only. 2.7 GB · 2048-token context · Apache-2.0.",
+      "sizeInBytes": 2659057664,
+      "minDeviceMemoryInGb": 8,
+      "commitHash": "a7385088ed97778d7cf91a0b541fa1f95735f768",
+      "defaultConfig": {
+        "topK": 20,
+        "topP": 0.8,
+        "temperature": 0.7,
+        "maxContextLength": 2048,
+        "maxTokens": 2048,
+        "accelerators": "cpu,gpu"
+      },
+      "taskTypes": ["llm_chat", "llm_prompt_lab"]
     }
   ]
 }

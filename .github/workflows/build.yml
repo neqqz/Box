@@ -53,4 +53,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: box-apk
-          path: Android/src/app/build/outputs/apk/release/*.apk
+          path: |
+            Android/src/app/build/outputs/apk/release/*.apk
+            Android/src/app/build/outputs/apk/release/*.idsig

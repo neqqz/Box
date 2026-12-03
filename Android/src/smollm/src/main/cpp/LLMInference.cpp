@@ -78,12 +78,20 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         model_params.load_mode = LLAMA_LOAD_MODE_NONE;
     }
     model_params.n_gpu_layers = nGpuLayers;
-    _model = llama_model_load_from_file(model_path, model_params);
-    if (!_model && nGpuLayers > 0) {
-        LOGe("GPU load failed, retrying on CPU");
-        model_params.n_gpu_layers = 0;
-        _model = llama_model_load_from_file(model_path, model_params);
+    // CPU mode: explicit device list (CPU + ACCEL only) so Vulkan is never touched.
+    std::vector<ggml_backend_dev_t> devices;
+    if (nGpuLayers <= 0) {
+        for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
+            ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+            auto type = ggml_backend_dev_type(dev);
+            if (type == GGML_BACKEND_DEVICE_TYPE_CPU || type == GGML_BACKEND_DEVICE_TYPE_ACCEL) {
+                devices.push_back(dev);
+            }
+        }
+        devices.push_back(nullptr);
+        model_params.devices = devices.data();
     }
+    _model = llama_model_load_from_file(model_path, model_params);
     if (!_model) {
         LOGe("failed to load model from %s", model_path);
         throw std::runtime_error("loadModel() failed");
@@ -91,10 +99,13 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = contextSize;
-    // Match Box 3.5.8: same batch sizes and FlashAttention probe as the original APK.
-    ctx_params.n_batch = std::min<uint32_t>(ctx_params.n_ctx, 2048);
-    ctx_params.n_ubatch = 512;
-    ctx_params.flash_attn_type = (nGpuLayers > 0) ? LLAMA_FLASH_ATTN_TYPE_AUTO : LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    // On Vulkan/Adreno, cap n_batch and n_ubatch to avoid kgsl-3d0 GPU watchdog timeouts,
+    // and disable FlashAttention which fails shader linking on stock Adreno Vulkan drivers.
+    ctx_params.n_batch = (nGpuLayers > 0)
+        ? std::min<uint32_t>(ctx_params.n_ctx, 256)
+        : std::min<uint32_t>(ctx_params.n_ctx, 2048);
+    ctx_params.n_ubatch = (nGpuLayers > 0) ? 16 : 512;
+    ctx_params.flash_attn_type = (nGpuLayers > 0) ? LLAMA_FLASH_ATTN_TYPE_DISABLED : LLAMA_FLASH_ATTN_TYPE_ENABLED;
     ctx_params.n_threads = nThreads;
     ctx_params.n_threads_batch = (nThreadsBatch > 0) ? nThreadsBatch : nThreads;
     // Q8 KV on Vulkan/Adreno hits CPU fallbacks (SIGSEGV in mul_mat), keep F16 when offloading.
@@ -117,7 +128,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     _sampler = llama_sampler_chain_init(sampler_params);
 
     if (repeatPenalty > 1.0f) {
-        llama_sampler_chain_add(_sampler, llama_sampler_init_penalties(256, repeatPenalty, 0.0f, 0.0f));
+        llama_sampler_chain_add(_sampler, llama_sampler_init_penalties(llama_vocab_n_tokens(llama_model_get_vocab(_model)), 256, repeatPenalty, 0.0f, 0.0f));
     }
 
     if (topK > 0) {
@@ -156,6 +167,20 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     }
 
     this->_storeChats = storeChats;
+
+    // Warmup: one BOS decode builds the graph / compiles shaders now, not on the first user token.
+    llama_token bos = llama_vocab_bos(llama_model_get_vocab(_model));
+    if (bos != LLAMA_TOKEN_NULL) {
+        llama_batch warm = llama_batch_get_one(&bos, 1);
+        try {
+            if (llama_decode(_ctx, warm) != 0) {
+                __android_log_print(ANDROID_LOG_WARN, TAG, "warmup decode failed (non-fatal)");
+            }
+            llama_memory_clear(llama_get_memory(_ctx), true);
+        } catch (...) {
+            __android_log_print(ANDROID_LOG_WARN, TAG, "warmup decode threw (non-fatal)");
+        }
+    }
 }
 
 void
