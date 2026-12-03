@@ -32,12 +32,6 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject /*unus
     g_backendsInitialized = true;
     llama_log_set(ggmlLogToAndroid, nullptr);
 
-    // Work around Adreno 710 (0800.70) Vulkan driver timeouts (kgsl-3d0) and shader faults.
-    setenv("GGML_VK_DISABLE_COOPMAT", "1", 0);
-    setenv("GGML_VK_DISABLE_COOPMAT2", "1", 0);
-    setenv("GGML_VK_DISABLE_ASYNC", "1", 0);
-    setenv("GGML_VK_MAX_NODES_PER_SUBMIT", "16", 0);
-
     const char* dirCstr = nativeLibDir ? env->GetStringUTFChars(nativeLibDir, nullptr) : nullptr;
     if (dirCstr && dirCstr[0] != '\0') {
         LOGi("loading ggml backends from %s", dirCstr);
