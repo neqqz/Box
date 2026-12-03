@@ -1,0 +1,46 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index a923755f..0907b58b 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -6382,6 +6382,12 @@ static vk_device ggml_vk_get_device(size_t idx) {
+             device->subgroup_arithmetic = false;
+         }
+ #endif
++        // Adreno proprietary Vulkan driver fails createComputePipeline on subgroup-reduced
++        // mul_mat_vec_q4_k_f32_f32 and miscompiles/corrupts Gated DeltaNet subgroup reductions.
++        if (device->vendor_id == VK_VENDOR_ID_QUALCOMM) {
++            device->subgroup_arithmetic = false;
++            device->subgroup_clustered = false;
++        }
+         device->subgroup_shuffle = (vk11_props.subgroupSupportedStages & vk::ShaderStageFlagBits::eCompute) &&
+                                    (vk11_props.subgroupSupportedOperations & vk::SubgroupFeatureFlagBits::eShuffle);
+ #ifdef __APPLE__
+@@ -6399,7 +6405,7 @@ static vk_device ggml_vk_get_device(size_t idx) {
+                                 (vk11_props.subgroupSupportedOperations & vk::SubgroupFeatureFlagBits::eVote);
+ 
+         // Submit at least every 100 nodes, in case there are workloads without as much matmul.
+-        device->max_nodes_per_submit = 100;
++        device->max_nodes_per_submit = (device->vendor_id == VK_VENDOR_ID_QUALCOMM) ? 24 : 100;
+         const char* GGML_VK_MAX_NODES_PER_SUBMIT = getenv("GGML_VK_MAX_NODES_PER_SUBMIT");
+         if (GGML_VK_MAX_NODES_PER_SUBMIT != nullptr) {
+             uint32_t max_nodes_per_submit = std::stoul(GGML_VK_MAX_NODES_PER_SUBMIT);
+@@ -6911,7 +6917,8 @@ static vk_device ggml_vk_get_device(size_t idx) {
+         device_create_info.setPNext(&device_features2);
+         device->device = device->physical_device.createDevice(device_create_info);
+ 
+-        if (device->device_fault) {
++        // vulkan.adreno.so SIGSEGVs inside vkGetDeviceFaultInfoEXT on device lost.
++        if (device->device_fault && device->vendor_id != VK_VENDOR_ID_QUALCOMM) {
+             device->pfn_vkGetDeviceFaultInfoEXT = (PFN_vkGetDeviceFaultInfoEXT)
+                 vkGetDeviceProcAddr(device->device, "vkGetDeviceFaultInfoEXT");
+         }
+@@ -17009,6 +17016,9 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+         } else if (ctx->device->architecture != AMD_GCN && ctx->device->shader_core_count < 24) {
+             flops_cap = 2'000'000'000ULL * ctx->device->shader_core_count;
+         }
++    } else if (ctx->device->vendor_id == VK_VENDOR_ID_QUALCOMM) {
++        // Adreno KGSL watchdog triggers around ~2s per submission.
++        flops_cap = 2'000'000'000ULL;
+     }
+     uint64_t flops_per_submit = std::min(flops_cap, ctx->last_total_flops / 40u);
+ 
