@@ -102,7 +102,7 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     ctx_params.n_batch = contextSize;
     ctx_params.n_threads = nThreads;
     ctx_params.n_threads_batch = (nThreadsBatch > 0) ? nThreadsBatch : nThreads;
-    if (kvCacheQ8 && nGpuLayers == 0) {
+    if (kvCacheQ8) {
         ctx_params.type_k = GGML_TYPE_Q8_0;
         ctx_params.type_v = GGML_TYPE_Q8_0;
     }
