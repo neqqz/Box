@@ -99,14 +99,20 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = contextSize;
-    ctx_params.n_batch = contextSize;
+    // Cap n_batch/n_ubatch and disable FlashAttention on GPU to prevent Adreno kgsl-3d0 gpu timeouts.
+    ctx_params.n_batch = (nGpuLayers > 0)
+        ? std::min<uint32_t>(ctx_params.n_ctx, 256)
+        : std::min<uint32_t>(ctx_params.n_ctx, 2048);
+    ctx_params.n_ubatch = (nGpuLayers > 0) ? 16 : 512;
+    ctx_params.flash_attn_type = (nGpuLayers > 0) ? LLAMA_FLASH_ATTN_TYPE_DISABLED : LLAMA_FLASH_ATTN_TYPE_ENABLED;
     ctx_params.n_threads = nThreads;
     ctx_params.n_threads_batch = (nThreadsBatch > 0) ? nThreadsBatch : nThreads;
-    if (kvCacheQ8) {
+    if (kvCacheQ8 && nGpuLayers == 0) {
         ctx_params.type_k = GGML_TYPE_Q8_0;
         ctx_params.type_v = GGML_TYPE_Q8_0;
     }
     ctx_params.no_perf = true;
+    ctx_params.op_offload = (nGpuLayers > 0);
     _nGpuLayers = nGpuLayers;
     _ctx = llama_init_from_model(_model, ctx_params);
     if (!_ctx) {
@@ -336,8 +342,15 @@ LLMInference::completionLoop() {
     }
 
     auto start = ggml_time_us();
-    int decodeResult = llama_decode(_ctx, *_batch);
+    int decodeResult = -1;
+    try {
+        decodeResult = llama_decode(_ctx, *_batch);
+    } catch (...) {
+        if (_nGpuLayers > 0) _gpuFailed = true;
+        throw;
+    }
     if (decodeResult < 0) {
+        if (_nGpuLayers > 0) _gpuFailed = true;
         throw std::runtime_error("llama_decode() failed");
     }
 
@@ -399,8 +412,12 @@ LLMInference::~LLMInference() {
         free(const_cast<char *>(message.role));
         free(const_cast<char *>(message.content));
     }
-    if (_ctx) llama_free(_ctx);
-    if (_model) llama_model_free(_model);
+    if (_gpuFailed) {
+        LOGe("GPU failed earlier; skipping llama_free/model_free to avoid abort (leaking)");
+    } else {
+        if (_ctx) llama_free(_ctx);
+        if (_model) llama_model_free(_model);
+    }
     delete _batch;
     if (_sampler) llama_sampler_free(_sampler);
 }
