@@ -32,7 +32,9 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject /*unus
     g_backendsInitialized = true;
     llama_log_set(ggmlLogToAndroid, nullptr);
 
-    // Split Vulkan submissions so mobile GPUs (e.g. Adreno 2s kgsl watchdog) don't hit gpu timeout.
+    // Split Vulkan submissions and disable coopmat so Adreno 710 (0800.70) doesn't timeout or corrupt logits.
+    setenv("GGML_VK_DISABLE_COOPMAT", "1", 0);
+    setenv("GGML_VK_DISABLE_COOPMAT2", "1", 0);
     setenv("GGML_VK_MAX_NODES_PER_SUBMIT", "24", 0);
 
     const char* dirCstr = nativeLibDir ? env->GetStringUTFChars(nativeLibDir, nullptr) : nullptr;
