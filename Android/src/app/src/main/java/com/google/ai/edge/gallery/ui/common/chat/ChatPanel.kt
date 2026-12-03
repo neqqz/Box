@@ -100,7 +100,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.google.ai.edge.gallery.customtasks.sensevoice.SenseVoiceEngine
+import com.google.ai.edge.gallery.customtasks.sensevoice.SenseVoiceViewModel
+import com.google.ai.edge.gallery.data.ModelDownloadStatusType
 import com.google.ai.edge.gallery.ui.common.LiveCameraView
+import com.google.ai.edge.gallery.ui.whisper.WhisperViewModel
+import com.google.ai.edge.gallery.whisper.WhisperEngine
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -241,6 +247,28 @@ fun ChatPanel(
   var isLiveCameraActive by remember { mutableStateOf(false) }
   var latestCameraFrame by remember { mutableStateOf<Bitmap?>(null) }
 
+  val whisperViewModel: WhisperViewModel = hiltViewModel()
+  val senseVoiceViewModel: SenseVoiceViewModel = hiltViewModel()
+  val whisperUiState by whisperViewModel.uiState.collectAsState()
+  val senseVoiceUiState by senseVoiceViewModel.uiState.collectAsState()
+  var lastWhisperTranscript by remember { mutableStateOf("") }
+  var lastSenseVoiceTranscript by remember { mutableStateOf("") }
+
+  LaunchedEffect(whisperUiState.transcript) {
+    val t = whisperUiState.transcript.trim()
+    if (t.isNotEmpty() && t != lastWhisperTranscript) {
+      lastWhisperTranscript = t
+      curMessage = if (curMessage.isBlank()) t else "${curMessage.trimEnd()} $t"
+    }
+  }
+  LaunchedEffect(senseVoiceUiState.transcripts) {
+    val t = senseVoiceUiState.transcripts.lastOrNull()?.text?.trim().orEmpty()
+    if (t.isNotEmpty() && t != lastSenseVoiceTranscript) {
+      lastSenseVoiceTranscript = t
+      curMessage = if (curMessage.isBlank()) t else "${curMessage.trimEnd()} $t"
+    }
+  }
+
   val speechRecognizer = remember {
     if (SpeechRecognizer.isRecognitionAvailable(context)) {
       SpeechRecognizer.createSpeechRecognizer(context)
@@ -253,6 +281,16 @@ fun ChatPanel(
       speechRecognizer?.destroy()
     }
   }
+
+  fun findLoadedWhisper(): Model? =
+    modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER)?.models?.firstOrNull {
+      it.instance is WhisperEngine
+    }
+
+  fun findLoadedSenseVoice(): Model? =
+    modelManagerViewModel.getTaskById("sensevoice")?.models?.firstOrNull {
+      it.instance is SenseVoiceEngine
+    }
 
   fun startSpeechDictation() {
     val recognizer = speechRecognizer
@@ -302,10 +340,65 @@ fun ChatPanel(
     recognizer.startListening(intent)
   }
 
+  fun startVoiceInput() {
+    tts?.stop()
+    val loadedWhisper = findLoadedWhisper()
+    val loadedSenseVoice = findLoadedSenseVoice()
+    val whisperTask = modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER)
+    if (loadedWhisper != null) {
+      isVoiceInputActive = true
+      whisperViewModel.clearTranscript()
+      whisperViewModel.startRecording()
+    } else if (loadedSenseVoice != null) {
+      isVoiceInputActive = true
+      senseVoiceViewModel.clearTranscripts()
+      senseVoiceViewModel.startRecording()
+    } else if (whisperTask != null) {
+      val downloadedWhisper = whisperTask.models.firstOrNull { m ->
+        modelManagerUiState.modelDownloadStatus[m.name]?.status == ModelDownloadStatusType.SUCCEEDED &&
+          m.instance == null
+      }
+      if (downloadedWhisper != null) {
+        isVoiceInputActive = true
+        Toast.makeText(context, "Loading voice model…", Toast.LENGTH_SHORT).show()
+        modelManagerViewModel.initializeModel(context, whisperTask, downloadedWhisper) {
+          if (downloadedWhisper.instance is WhisperEngine) {
+            whisperViewModel.clearTranscript()
+            whisperViewModel.startRecording()
+          } else {
+            isVoiceInputActive = false
+            Toast.makeText(context, "Failed to load voice model.", Toast.LENGTH_SHORT).show()
+          }
+        }
+      } else {
+        Toast.makeText(
+          context,
+          "Open the Voice tab and download a Whisper or SenseVoice model to use the mic.",
+          Toast.LENGTH_LONG,
+        ).show()
+      }
+    } else {
+      startSpeechDictation()
+    }
+  }
+
+  fun stopVoiceInput() {
+    isVoiceInputActive = false
+    val loadedWhisper = findLoadedWhisper()
+    val loadedSenseVoice = findLoadedSenseVoice()
+    if (loadedWhisper != null) {
+      whisperViewModel.stopRecordingAndTranscribe(loadedWhisper)
+    } else if (loadedSenseVoice != null) {
+      senseVoiceViewModel.stopRecordingAndTranscribe(loadedSenseVoice)
+    } else {
+      speechRecognizer?.stopListening()
+    }
+  }
+
   val recordAudioPermissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       if (granted) {
-        startSpeechDictation()
+        startVoiceInput()
       } else {
         Toast.makeText(context, "Microphone permission is required for voice input.", Toast.LENGTH_SHORT).show()
       }
@@ -800,10 +893,9 @@ fun ChatPanel(
         onImageLimitExceeded = { showImageLimitBanner = true },
         onVoiceInputToggle = {
           if (isVoiceInputActive) {
-            isVoiceInputActive = false
-            speechRecognizer?.stopListening()
+            stopVoiceInput()
           } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            startSpeechDictation()
+            startVoiceInput()
           } else {
             recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
           }

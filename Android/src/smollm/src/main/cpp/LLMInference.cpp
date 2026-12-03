@@ -99,23 +99,14 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
 
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = contextSize;
-    // On Vulkan/Adreno, cap n_batch and n_ubatch to avoid kgsl-3d0 GPU watchdog timeouts,
-    // and disable FlashAttention which fails shader linking on stock Adreno Vulkan drivers.
-    ctx_params.n_batch = (nGpuLayers > 0)
-        ? std::min<uint32_t>(ctx_params.n_ctx, 256)
-        : std::min<uint32_t>(ctx_params.n_ctx, 2048);
-    ctx_params.n_ubatch = (nGpuLayers > 0) ? 16 : 512;
-    ctx_params.flash_attn_type = (nGpuLayers > 0) ? LLAMA_FLASH_ATTN_TYPE_DISABLED : LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    ctx_params.n_batch = contextSize;
     ctx_params.n_threads = nThreads;
     ctx_params.n_threads_batch = (nThreadsBatch > 0) ? nThreadsBatch : nThreads;
-    // Q8 KV on Vulkan/Adreno hits CPU fallbacks (SIGSEGV in mul_mat), keep F16 when offloading.
-    if (kvCacheQ8 && nGpuLayers == 0) {
+    if (kvCacheQ8) {
         ctx_params.type_k = GGML_TYPE_Q8_0;
         ctx_params.type_v = GGML_TYPE_Q8_0;
     }
     ctx_params.no_perf = true;
-    // CPU mode must stay CPU-only: otherwise the scheduler still offloads big prefill matmuls to Vulkan.
-    ctx_params.op_offload = (nGpuLayers > 0);
     _nGpuLayers = nGpuLayers;
     _ctx = llama_init_from_model(_model, ctx_params);
     if (!_ctx) {
@@ -345,18 +336,8 @@ LLMInference::completionLoop() {
     }
 
     auto start = ggml_time_us();
-    int decodeResult = -1;
-    try {
-        decodeResult = llama_decode(_ctx, *_batch);
-    } catch (...) {
-        // A Vulkan device loss can be thrown from deep inside ggml instead of
-        // being reported as a negative return value. Mark the context as doomed
-        // so the destructor never calls llama_free() on a lost Vulkan device.
-        if (_nGpuLayers > 0) _gpuFailed = true;
-        throw;
-    }
+    int decodeResult = llama_decode(_ctx, *_batch);
     if (decodeResult < 0) {
-        if (_nGpuLayers > 0) _gpuFailed = true;
         throw std::runtime_error("llama_decode() failed");
     }
 
@@ -418,14 +399,8 @@ LLMInference::~LLMInference() {
         free(const_cast<char *>(message.role));
         free(const_cast<char *>(message.content));
     }
-    // After a Vulkan device loss ggml throws from inside the (noexcept) llama_context destructor -> std::terminate.
-    // Leaking the context is the lesser evil; the app must survive to show the error.
-    if (_gpuFailed) {
-        LOGe("GPU failed earlier; skipping llama_free/model_free to avoid abort (leaking)");
-    } else {
-        if (_ctx) llama_free(_ctx);
-        if (_model) llama_model_free(_model);
-    }
+    if (_ctx) llama_free(_ctx);
+    if (_model) llama_model_free(_model);
     delete _batch;
     if (_sampler) llama_sampler_free(_sampler);
 }

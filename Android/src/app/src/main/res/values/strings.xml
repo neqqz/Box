@@ -330,7 +330,6 @@
   <!-- Preserved for v1.0.12 Kotlin compatibility -->
   <string name="add_skill_manual_input_sheet_title" translatable="false">Create a skill</string>
   <string name="agent_skills" translatable="false">Agent Skills</string>
-  <string name="aichat_initializing_content" translatable="false">Sit tight, this can take up to 1 minute</string>
   <string name="app_name_first_part" translatable="false">Google AI</string>
   <string name="app_name_second_part" translatable="false">Edge Gallery</string>
   <string name="category_experimental" translatable="false">Experimental</string>
@@ -342,7 +341,6 @@
   <string name="conversation_reset_message" translatable="false">Conversation was reset</string>
   <string name="edit" translatable="false">Edit</string>
   <string name="engin_reset_message" translatable="false">Engine was reset</string>
-  <string name="gallery_news_notification_title" translatable="false">Gallery News</string>
   <string name="introducing" translatable="false">Introducing</string>
   <string name="learn_more" translatable="false">Learn more and see model license</string>
   <string name="memory_warning_content" translatable="false">The model you\'ve selected may exceed your device\'s memory, which can cause the app to crash. For the best experience, we recommend trying a smaller model.</string>
