@@ -32,6 +32,9 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject /*unus
     g_backendsInitialized = true;
     llama_log_set(ggmlLogToAndroid, nullptr);
 
+    // Split Vulkan submissions so mobile GPUs (e.g. Adreno 2s kgsl watchdog) don't hit gpu timeout.
+    setenv("GGML_VK_MAX_NODES_PER_SUBMIT", "24", 0);
+
     const char* dirCstr = nativeLibDir ? env->GetStringUTFChars(nativeLibDir, nullptr) : nullptr;
     if (dirCstr && dirCstr[0] != '\0') {
         LOGi("loading ggml backends from %s", dirCstr);
