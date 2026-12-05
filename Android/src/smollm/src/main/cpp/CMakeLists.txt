@@ -21,7 +21,24 @@ if (ANDROID_ABI STREQUAL "arm64-v8a")
     file(GLOB NDK_GLSLC "${ANDROID_NDK}/shader-tools/*/glslc")
     if (NDK_GLSLC)
         list(GET NDK_GLSLC 0 NDK_GLSLC_PATH)
-        set(Vulkan_GLSLC_EXECUTABLE "${NDK_GLSLC_PATH}" CACHE FILEPATH "" FORCE)
+        # The original APK's libggml-vulkan has no int-dot (MMQ/MMVQ q8_1), coopmat, bf16 or fp4 shaders:
+        # it was built with a glslc lacking those extensions. NDK glslc has them, and on Adreno's
+        # proprietary driver those pipelines crash / time out. Fail ggml's glslc feature probes so the
+        # shader set matches the original; every real shader compile passes through untouched.
+        set(GLSLC_WRAPPER "${CMAKE_BINARY_DIR}/glslc-no-ext")
+        file(WRITE "${GLSLC_WRAPPER}" "#!/bin/sh
+case \"$*\" in
+  *feature-tests/*)
+    for e in GL_KHR_cooperative_matrix GL_NV_cooperative_matrix2 GL_NV_cooperative_matrix_decode_vector \\
+             GL_EXT_integer_dot_product GL_EXT_bfloat16 GL_EXT_float_e2m1 GL_EXT_float_e4m3; do
+      echo \"error: extension not supported: $e\" >&2
+    done
+    exit 1;;
+esac
+exec \"${NDK_GLSLC_PATH}\" \"$@\"
+")
+        file(CHMOD "${GLSLC_WRAPPER}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+        set(Vulkan_GLSLC_EXECUTABLE "${GLSLC_WRAPPER}" CACHE FILEPATH "" FORCE)
     endif()
 endif()
 

@@ -63,10 +63,6 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
          model_path, minP, temperature, topP, topK, repeatPenalty, storeChats, contextSize,
          nThreads, useMmap, useMlock, nGpuLayers, nThreadsBatch, kvCacheQ8);
 
-    if (ggml_backend_reg_count() == 0) {
-        ggml_backend_load_all();
-    }
-
     llama_model_params model_params = llama_model_default_params();
     if (useMmap && useMlock) {
         model_params.load_mode = LLAMA_LOAD_MODE_MMAP_MLOCK;
@@ -107,7 +103,6 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         ctx_params.type_v = GGML_TYPE_Q8_0;
     }
     ctx_params.no_perf = true;
-    _nGpuLayers = nGpuLayers;
     _ctx = llama_init_from_model(_model, ctx_params);
     if (!_ctx) {
         LOGe("llama_new_context_with_model() returned null");
