@@ -25,25 +25,6 @@ if (ANDROID_ABI STREQUAL "arm64-v8a")
     endif()
 endif()
 
-set(LLAMA_SUBMODULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../llama.cpp")
-set(ADRENO_VK_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/adreno_vulkan.patch")
-if (EXISTS "${ADRENO_VK_PATCH}")
-    execute_process(
-        COMMAND git -C "${LLAMA_SUBMODULE_DIR}" apply --reverse --check "${ADRENO_VK_PATCH}"
-        RESULT_VARIABLE ADRENO_VK_PATCH_APPLIED
-        OUTPUT_QUIET ERROR_QUIET
-    )
-    if (NOT ADRENO_VK_PATCH_APPLIED EQUAL 0)
-        execute_process(
-            COMMAND git -C "${LLAMA_SUBMODULE_DIR}" apply "${ADRENO_VK_PATCH}"
-            RESULT_VARIABLE ADRENO_VK_PATCH_RESULT
-        )
-        if (NOT ADRENO_VK_PATCH_RESULT EQUAL 0)
-            message(FATAL_ERROR "Failed to apply adreno_vulkan.patch")
-        endif()
-    endif()
-endif()
-
 add_subdirectory(../../../../llama.cpp llama.cpp)
 set(LLAMA_DIR_RELATIVE "../../../../llama.cpp")
 get_filename_component(LLAMA_DIR ${LLAMA_DIR_RELATIVE} ABSOLUTE)
