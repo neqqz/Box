@@ -9,6 +9,10 @@ object NoOpAnalytics {
 val firebaseAnalytics: NoOpAnalytics? = null
 
 enum class GalleryEvent(val id: String) {
+  CAPABILITY_SELECT("capability_select"),
+  MODEL_DOWNLOAD("model_download"),
+  GENERATE_ACTION("generate_action"),
+  BUTTON_CLICKED("button_clicked"),
   GENERATE_BUTTON_CLICKED("generate_button_clicked"),
   GENERATE_STOP_BUTTON_CLICKED("generate_stop_button_clicked"),
   CAPABILITY_CLICKED("capability_clicked"),
