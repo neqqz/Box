@@ -25,6 +25,7 @@ import com.google.ai.edge.gallery.AppLifecycleProvider
 import com.google.ai.edge.gallery.BenchmarkResultsSerializer
 import com.google.ai.edge.gallery.CutoutsSerializer
 import com.google.ai.edge.gallery.GalleryLifecycleProvider
+import com.google.ai.edge.gallery.McpServersSerializer
 import com.google.ai.edge.gallery.SettingsSerializer
 import com.google.ai.edge.gallery.SkillsSerializer
 import com.google.ai.edge.gallery.UserDataSerializer
@@ -34,6 +35,7 @@ import com.google.ai.edge.gallery.data.DefaultDownloadRepository
 import com.google.ai.edge.gallery.data.DownloadRepository
 import com.google.ai.edge.gallery.proto.BenchmarkResults
 import com.google.ai.edge.gallery.proto.CutoutCollection
+import com.google.ai.edge.gallery.proto.McpServers
 import com.google.ai.edge.gallery.proto.Settings
 import com.google.ai.edge.gallery.proto.Skills
 import com.google.ai.edge.gallery.proto.UserData
@@ -81,6 +83,13 @@ internal object AppModule {
   @Singleton
   fun provideSkillsSerializer(): Serializer<Skills> {
     return SkillsSerializer
+  }
+
+  // Provides the McpServersSerializer
+  @Provides
+  @Singleton
+  fun provideMcpServersSerializer(): Serializer<McpServers> {
+    return McpServersSerializer
   }
 
   // Provides DataStore<Settings>
@@ -145,6 +154,19 @@ internal object AppModule {
     return DataStoreFactory.create(
       serializer = skillsSerializer,
       produceFile = { context.dataStoreFile("skills.pb") },
+    )
+  }
+
+  // Provides DataStore<McpServers>
+  @Provides
+  @Singleton
+  fun provideMcpServersDataStore(
+    @ApplicationContext context: Context,
+    mcpServersSerializer: Serializer<McpServers>,
+  ): DataStore<McpServers> {
+    return DataStoreFactory.create(
+      serializer = mcpServersSerializer,
+      produceFile = { context.dataStoreFile("mcp_servers.pb") },
     )
   }
 

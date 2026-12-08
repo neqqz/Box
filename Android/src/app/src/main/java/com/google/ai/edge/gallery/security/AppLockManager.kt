@@ -31,7 +31,7 @@ object AppLockManager {
 
     fun init(context: Context) {
         val prefs = getPrefs(context)
-        isBiometricLockEnabled = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false)
+        isBiometricLockEnabled = AdvancedProtection.isEnabled(context) || prefs.getBoolean(KEY_BIOMETRIC_LOCK, false)
         _screenshotsEnabled.value = prefs.getBoolean(KEY_SCREENSHOTS_ENABLED, false)
         
         // Observe app lifecycle

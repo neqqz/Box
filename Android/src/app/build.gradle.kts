@@ -30,14 +30,17 @@ plugins {
 
 android {
   namespace = "com.google.ai.edge.gallery"
-  compileSdk = 36
+  compileSdk = 37
 
   defaultConfig {
     applicationId = "com.box.gallery"
-    minSdk = 35
+    minSdk = 33
     targetSdk = 37
-    versionCode = 26
-    versionName = "1.0.12"
+    versionCode = 52
+    versionName = "3.5.8"
+
+    buildConfigField("String", "BUILD_VARIANT", "\"custom-rom-support\"")
+    buildConfigField("String", "PUBLIC_VERSION", "\"3.5.8\"")
 
     // Needed for HuggingFace auth workflows.
     // Use the scheme of the "Redirect URLs" in HuggingFace app.
@@ -50,7 +53,7 @@ android {
 
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("debug")
     }
@@ -103,12 +106,23 @@ dependencies {
   implementation(libs.protobuf.javalite)
   implementation(libs.hilt.android)
   implementation(libs.hilt.navigation.compose)
-  implementation(libs.play.services.oss.licenses)
-  implementation(platform(libs.firebase.bom))
-  implementation(libs.firebase.analytics)
-  implementation(libs.firebase.messaging)
   implementation(libs.androidx.exifinterface)
   implementation(libs.moshi.kotlin)
+  implementation(libs.androidx.documentfile)
+  implementation(libs.commons.compress)
+  implementation(libs.pdfbox.android)
+  implementation(libs.katex.core)
+  implementation(libs.mcp.kotlin.sdk)
+  implementation(libs.ktor.client.okhttp)
+  implementation(libs.ktor.client.content.negotiation)
+  implementation(libs.ktor.serialization.kotlinx.json)
+  implementation(libs.mlkit.barcode.scanning)
+  implementation(libs.mlkit.face.detection)
+  implementation(libs.mlkit.face.mesh.detection)
+  implementation(libs.mlkit.pose.detection)
+  implementation(libs.mlkit.text.recognition)
+  implementation(libs.mlkit.image.labeling)
+  implementation(libs.sherpa.onnx)
 
   // Box: Biometric authentication (StrongBox)
   implementation(libs.androidx.biometric)

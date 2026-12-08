@@ -23,6 +23,7 @@ import com.google.ai.edge.gallery.proto.BenchmarkResults
 import com.google.ai.edge.gallery.proto.Cutout
 import com.google.ai.edge.gallery.proto.CutoutCollection
 import com.google.ai.edge.gallery.proto.ImportedModel
+import com.google.ai.edge.gallery.proto.McpAuth
 import com.google.ai.edge.gallery.proto.Settings
 import com.google.ai.edge.gallery.proto.Skill
 import com.google.ai.edge.gallery.proto.Skills
@@ -109,6 +110,16 @@ interface DataStoreRepository {
 
   /** Returns whether a promo with the specified ID has been viewed. */
   fun hasViewedPromo(promoId: String): Boolean
+
+  fun saveModelConfigValues(modelName: String, jsonValues: String)
+
+  fun readModelConfigValues(): Map<String, String>
+
+  fun saveMcpAuth(serverUrl: String, auth: McpAuth)
+
+  fun readMcpAuth(serverUrl: String): McpAuth?
+
+  fun deleteMcpAuth(serverUrl: String)
 }
 
 /** Repository for managing data using Proto DataStore. */
@@ -431,6 +442,38 @@ class DefaultDataStoreRepository(
     return runBlocking {
       val settings = dataStore.data.first()
       settings.viewedPromoIdList.contains(promoId)
+    }
+  }
+
+  override fun saveModelConfigValues(modelName: String, jsonValues: String) {
+    runBlocking {
+      dataStore.updateData { settings ->
+        settings.toBuilder().putModelConfigValues(modelName, jsonValues).build()
+      }
+    }
+  }
+
+  override fun readModelConfigValues(): Map<String, String> {
+    return runBlocking { dataStore.data.first().modelConfigValuesMap }
+  }
+
+  override fun saveMcpAuth(serverUrl: String, auth: McpAuth) {
+    runBlocking {
+      userDataDataStore.updateData { userData ->
+        userData.toBuilder().putMcpAuths(serverUrl, auth).build()
+      }
+    }
+  }
+
+  override fun readMcpAuth(serverUrl: String): McpAuth? {
+    return runBlocking { userDataDataStore.data.first().mcpAuthsMap[serverUrl] }
+  }
+
+  override fun deleteMcpAuth(serverUrl: String) {
+    runBlocking {
+      userDataDataStore.updateData { userData ->
+        userData.toBuilder().removeMcpAuths(serverUrl).build()
+      }
     }
   }
 }

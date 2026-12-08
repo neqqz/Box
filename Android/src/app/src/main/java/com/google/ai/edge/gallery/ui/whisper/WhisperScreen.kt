@@ -175,7 +175,18 @@ fun WhisperScreen(
                             }
                         }
                     }
-                    Text(uiState.transcript, style = MaterialTheme.typography.bodyMedium)
+                    if (uiState.segments.isNotEmpty()) {
+                        uiState.segments.forEach { seg ->
+                            val startSec = seg.startMs / 1000f
+                            val endSec = seg.endMs / 1000f
+                            Text(
+                                text = "[${"%.1f".format(startSec)}s–${"%.1f".format(endSec)}s] ${seg.text}",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    } else {
+                        Text(uiState.transcript, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }

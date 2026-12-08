@@ -57,6 +57,7 @@ data class AllowedModel(
   val llmSupportTinyGarden: Boolean? = null,
   val llmSupportMobileActions: Boolean? = null,
   val llmSupportThinking: Boolean? = null,
+  val llmSupportSpeculativeDecoding: Boolean? = null,
   val minDeviceMemoryInGb: Int? = null,
   val bestForTaskTypes: List<String>? = null,
   val localModelFilePathOverride: String? = null,
@@ -161,6 +162,7 @@ data class AllowedModel(
             createLlmChatConfigsForNpuModel(
               defaultMaxToken = llmMaxToken,
               accelerators = accelerators,
+              supportSpeculativeDecoding = llmSupportSpeculativeDecoding == true,
             )
           } else {
             createLlmChatConfigs(
@@ -171,6 +173,7 @@ data class AllowedModel(
               defaultMaxContextLength = llmMaxContextLength,
               accelerators = accelerators,
               supportThinking = llmSupportThinking == true,
+              supportSpeculativeDecoding = llmSupportSpeculativeDecoding == true,
             )
           })
           .toMutableList()
@@ -207,6 +210,7 @@ data class AllowedModel(
       llmSupportTinyGarden = llmSupportTinyGarden == true,
       llmSupportMobileActions = llmSupportMobileActions == true,
       llmSupportThinking = llmSupportThinking == true,
+      llmSupportSpeculativeDecoding = llmSupportSpeculativeDecoding == true,
       llmMaxToken = llmMaxToken,
       accelerators = accelerators,
       visionAccelerator = visionAccelerator,

@@ -168,6 +168,7 @@ class MainActivity : FragmentActivity() {
     }
     // Keep the screen on while the app is running for a better demo experience.
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    window.setSustainedPerformanceMode(true)
   }
 
   override fun onNewIntent(intent: Intent) {

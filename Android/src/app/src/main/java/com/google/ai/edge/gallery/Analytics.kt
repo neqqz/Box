@@ -1,44 +1,23 @@
-/*
- * Copyright 2025 Google LLC
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
 package com.google.ai.edge.gallery
 
-import android.util.Log
-import com.google.firebase.Firebase
-import com.google.firebase.analytics.FirebaseAnalytics
-import com.google.firebase.analytics.analytics
+import android.os.Bundle
 
-private var hasLoggedAnalyticsWarning = false
+object NoOpAnalytics {
+  fun logEvent(@Suppress("UNUSED_PARAMETER") name: String, @Suppress("UNUSED_PARAMETER") params: Bundle?) {}
+}
 
-val firebaseAnalytics: FirebaseAnalytics?
-  get() =
-    runCatching { Firebase.analytics }
-      .onFailure { exception ->
-        // Firebase.analytics can throw an exception if goolgle-services is not set up, e.g.,
-        // missing google-services.json.
-        if (!hasLoggedAnalyticsWarning) {
-          hasLoggedAnalyticsWarning = true
-          Log.w("AGAnalyticsFirebase", "Firebase Analytics is not available", exception)
-        }
-      }
-      .getOrNull()
+val firebaseAnalytics: NoOpAnalytics? = null
 
 enum class GalleryEvent(val id: String) {
-  CAPABILITY_SELECT(id = "capability_select"),
-  MODEL_DOWNLOAD(id = "model_download"),
-  GENERATE_ACTION(id = "generate_action"),
-  BUTTON_CLICKED(id = "button_clicked"),
+  GENERATE_BUTTON_CLICKED("generate_button_clicked"),
+  GENERATE_STOP_BUTTON_CLICKED("generate_stop_button_clicked"),
+  CAPABILITY_CLICKED("capability_clicked"),
+  DEEP_LINK_OPENED("deep_link_opened"),
+  MODEL_DOWNLOAD_STARTED("model_download_started"),
+  MODEL_DOWNLOAD_SUCCEEDED("model_download_succeeded"),
+  MODEL_DOWNLOAD_FAILED("model_download_failed"),
+  SKILL_ADDED("skill_added"),
+  BENCHMARK_STARTED("benchmark_started"),
+  BENCHMARK_COMPLETED("benchmark_completed"),
+  LINK_CLICKED("link_clicked"),
 }

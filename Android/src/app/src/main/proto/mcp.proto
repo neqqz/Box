@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package com.google.ai.edge.gallery.proto;
+
+option java_package = "com.google.ai.edge.gallery.proto";
+option java_multiple_files = true;
+
+message McpTool {
+  string name = 1;
+  string description = 2;
+  string input_schema = 3;
+  bool enabled = 4;
+  bool always_allow = 5;
+}
+
+message McpServer {
+  string url = 1;
+  repeated McpTool tools = 2;
+  bool enabled = 3;
+  string name = 4;
+  string version = 5;
+  string description = 6;
+}
+
+message McpServers {
+  repeated McpServer mcp_server = 1;
+}

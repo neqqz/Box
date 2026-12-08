@@ -159,7 +159,8 @@ private object HomeScreenDestination {
   @StringRes val titleRes = R.string.app_name
 }
 
-private val PREDEFINED_CATEGORY_ORDER = listOf(Category.LLM.id, Category.EXPERIMENTAL.id)
+private val PREDEFINED_CATEGORY_ORDER =
+  listOf(Category.LLM.id, Category.IMAGE_GEN.id, Category.VOICE.id, Category.EXPERIMENTAL.id)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -958,13 +959,28 @@ private fun TaskCard(
       )
     else 1f
 
+  val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val pressScale by androidx.compose.animation.core.animateFloatAsState(
+    targetValue = if (isPressed) 0.93f else 1.0f,
+    label = "taskCardPressScale",
+  )
+
   val cbTask = stringResource(R.string.cd_task_card, task.label, task.models.size)
   Card(
     modifier =
       modifier
+        .graphicsLayer {
+          alpha = progress
+          scaleX = pressScale
+          scaleY = pressScale
+        }
         .clip(RoundedCornerShape(24.dp))
-        .clickable(onClick = onClick)
-        .graphicsLayer { alpha = progress }
+        .clickable(
+          interactionSource = interactionSource,
+          indication = androidx.compose.material3.ripple(),
+          onClick = onClick,
+        )
         .semantics { contentDescription = cbTask },
     colors =
       CardDefaults.cardColors(

@@ -18,10 +18,10 @@ package com.box.gallery
 
 import android.app.Application
 import com.google.ai.edge.gallery.data.DataStoreRepository
+import com.google.ai.edge.gallery.security.McpSettings
 import com.google.ai.edge.gallery.security.OfflineMode
 import com.google.ai.edge.gallery.security.SecurityAuditLog
 import com.google.ai.edge.gallery.ui.theme.ThemeSettings
-import com.google.firebase.FirebaseApp
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -35,11 +35,11 @@ class GalleryApplication : Application() {
 
     // Load saved theme.
     ThemeSettings.themeOverride.value = dataStoreRepository.readTheme()
+    ThemeSettings.loadFromPreferences(this)
 
-    FirebaseApp.initializeApp(this)
-
-    // Box: Initialize offline mode from saved preference
+    // Box: Initialize offline mode and MCP settings from saved preferences
     OfflineMode.init(this)
+    McpSettings.init(this)
 
     SecurityAuditLog.log(this, "APPLICATION_CREATED")
   }

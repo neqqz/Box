@@ -16,10 +16,8 @@
 
 package com.google.ai.edge.gallery.ui.home
 
-import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import android.app.UiModeManager
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -82,11 +80,19 @@ import com.google.ai.edge.gallery.BuildConfig
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.proto.Theme
 import com.google.ai.edge.gallery.security.BiometricEncryptionManager
+import com.google.ai.edge.gallery.security.McpSettings
 import com.google.ai.edge.gallery.security.PassphraseHolder
 import com.google.ai.edge.gallery.security.SecurityUtils
 import com.google.ai.edge.gallery.ui.common.ClickableLink
 import com.google.ai.edge.gallery.ui.common.tos.AppTosDialog
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import com.google.ai.edge.gallery.ui.theme.AppFont
+import com.google.ai.edge.gallery.ui.theme.CatppuccinAccent
+import com.google.ai.edge.gallery.ui.theme.CatppuccinFlavor
+import com.google.ai.edge.gallery.ui.theme.CustomTheme
+import com.google.ai.edge.gallery.ui.theme.DraculaAccent
+import com.google.ai.edge.gallery.ui.theme.PtyxisExtendedPalette
+import com.google.ai.edge.gallery.ui.theme.PtyxisPalette
 import com.google.ai.edge.gallery.ui.theme.ThemeSettings
 import com.google.ai.edge.gallery.ui.theme.labelSmallNarrow
 import java.time.Instant
@@ -193,6 +199,168 @@ fun SettingsDialog(
                   checked = theme == selectedTheme,
                   label = { Text(themeLabel(theme)) },
                 )
+              }
+            }
+          }
+
+          // Custom theme palette & font settings.
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              "Palette",
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+            )
+            val customTheme by ThemeSettings.customTheme
+            val prefs = remember { context.getSharedPreferences("box_settings", Context.MODE_PRIVATE) }
+            androidx.compose.foundation.layout.FlowRow(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              listOf(
+                CustomTheme.SYSTEM to "System",
+                CustomTheme.LIGHT to "Light",
+                CustomTheme.CATPPUCCIN to "Catppuccin",
+                CustomTheme.DRACULA to "Dracula",
+                CustomTheme.PTYXIS to "Ptyxis",
+                CustomTheme.PTYXIS_EXTENDED to "Ptyxis+",
+              ).forEach { (themeOpt, label) ->
+                androidx.compose.material3.FilterChip(
+                  selected = customTheme == themeOpt,
+                  onClick = {
+                    ThemeSettings.customTheme.value = themeOpt
+                    prefs.edit().putString("custom_theme", themeOpt.key).apply()
+                  },
+                  label = { Text(label, style = labelSmallNarrow) },
+                )
+              }
+            }
+            when (customTheme) {
+              CustomTheme.CATPPUCCIN -> {
+                val flavor by ThemeSettings.catppuccinFlavor
+                val accent by ThemeSettings.catppuccinAccent
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  CatppuccinFlavor.entries.forEach { f ->
+                    androidx.compose.material3.FilterChip(
+                      selected = flavor == f,
+                      onClick = {
+                        ThemeSettings.catppuccinFlavor.value = f
+                        prefs.edit().putString("catppuccin_flavor", f.key).apply()
+                      },
+                      label = { Text(f.displayName, style = labelSmallNarrow) },
+                    )
+                  }
+                }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  CatppuccinAccent.entries.forEach { a ->
+                    androidx.compose.material3.FilterChip(
+                      selected = accent == a,
+                      onClick = {
+                        ThemeSettings.catppuccinAccent.value = a
+                        prefs.edit().putString("catppuccin_accent", a.key).apply()
+                      },
+                      label = { Text(a.displayName, style = labelSmallNarrow) },
+                    )
+                  }
+                }
+              }
+              CustomTheme.DRACULA -> {
+                val accent by ThemeSettings.draculaAccent
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  DraculaAccent.entries.forEach { a ->
+                    androidx.compose.material3.FilterChip(
+                      selected = accent == a,
+                      onClick = {
+                        ThemeSettings.draculaAccent.value = a
+                        prefs.edit().putString("dracula_accent", a.key).apply()
+                      },
+                      label = { Text(a.displayName, style = labelSmallNarrow) },
+                    )
+                  }
+                }
+              }
+              CustomTheme.PTYXIS -> {
+                val palette by ThemeSettings.ptyxisPalette
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  PtyxisPalette.entries.forEach { p ->
+                    androidx.compose.material3.FilterChip(
+                      selected = palette == p,
+                      onClick = {
+                        ThemeSettings.ptyxisPalette.value = p
+                        prefs.edit().putString("ptyxis_palette", p.key).apply()
+                      },
+                      label = { Text(p.displayName, style = labelSmallNarrow) },
+                    )
+                  }
+                }
+              }
+              CustomTheme.PTYXIS_EXTENDED -> {
+                val palette by ThemeSettings.ptyxisExtendedPalette
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  PtyxisExtendedPalette.entries.forEach { p ->
+                    androidx.compose.material3.FilterChip(
+                      selected = palette == p,
+                      onClick = {
+                        ThemeSettings.ptyxisExtendedPalette.value = p
+                        prefs.edit().putString("ptyxis_palette_extended", p.key).apply()
+                      },
+                      label = { Text(p.displayName, style = labelSmallNarrow) },
+                    )
+                  }
+                }
+              }
+              else -> {}
+            }
+            val fontScale by ThemeSettings.fontScale
+            Text(
+              "Font scale: ${"%.2f".format(fontScale)}×",
+              style = labelSmallNarrow,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            androidx.compose.material3.Slider(
+              value = fontScale,
+              onValueChange = {
+                ThemeSettings.fontScale.floatValue = it
+                prefs.edit().putFloat("font_scale", it).apply()
+              },
+              valueRange = 0.8f..1.4f,
+            )
+            val monochrome by ThemeSettings.monochromeAccents
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text("Monochrome accents", style = MaterialTheme.typography.bodySmall)
+              androidx.compose.material3.Switch(
+                checked = monochrome,
+                onCheckedChange = {
+                  ThemeSettings.monochromeAccents.value = it
+                  prefs.edit().putBoolean("monochrome_accents", it).apply()
+                },
+              )
+            }
+            val appFont by ThemeSettings.appFont
+            var fontMenuExpanded by remember { mutableStateOf(false) }
+            Box {
+              OutlinedButton(onClick = { fontMenuExpanded = true }) {
+                Text("Font: ${appFont.displayName}")
+              }
+              androidx.compose.material3.DropdownMenu(
+                expanded = fontMenuExpanded,
+                onDismissRequest = { fontMenuExpanded = false },
+              ) {
+                AppFont.entries.forEach { font ->
+                  androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(font.displayName) },
+                    onClick = {
+                      ThemeSettings.appFont.value = font
+                      prefs.edit().putString("app_font", font.key).apply()
+                      fontMenuExpanded = false
+                    },
+                  )
+                }
               }
             }
           }
@@ -420,20 +588,96 @@ fun SettingsDialog(
           }
 
           // Third party licenses.
+          var showOssLicensesDialog by remember { mutableStateOf(false) }
           Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
             Text(
               "Third-party libraries",
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
             )
             OutlinedButton(
-              onClick = {
-                // Create an Intent to launch a license viewer that displays a list of
-                // third-party library names. Clicking a name will show its license content.
-                val intent = Intent(context, OssLicensesMenuActivity::class.java)
-                context.startActivity(intent)
-              }
+              onClick = { showOssLicensesDialog = true }
             ) {
               Text("View licenses")
+            }
+          }
+          if (showOssLicensesDialog) {
+            OssLicensesDialog(onDismiss = { showOssLicensesDialog = false })
+          }
+
+          // MCP toggle
+          val mcpEnabled by McpSettings.isEnabled.collectAsState()
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                "MCP (Model Context Protocol)",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+              )
+              Text(
+                "Allow connecting external MCP tool servers",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            androidx.compose.material3.Switch(
+              checked = mcpEnabled,
+              onCheckedChange = { McpSettings.setEnabled(context, it) },
+            )
+          }
+
+          // Chat & Voice behavior toggles (v3.5.8)
+          val chatPrefs = remember { context.getSharedPreferences("box_settings", Context.MODE_PRIVATE) }
+          var realTimeVoiceReply by remember {
+            mutableStateOf(chatPrefs.getBoolean("real_time_voice_reply", false))
+          }
+          var inAppTtsOnly by remember {
+            mutableStateOf(chatPrefs.getBoolean("in_app_tts_only", false))
+          }
+          var keepScreenOnInChat by remember {
+            mutableStateOf(chatPrefs.getBoolean("keep_screen_on_in_chat", true))
+          }
+          listOf(
+            Triple(
+              "Real-time voice reply",
+              "Speak each sentence of the AI's reply as it is generated rather than waiting for the full response. Works best with shorter answers.",
+              realTimeVoiceReply to { v: Boolean ->
+                realTimeVoiceReply = v
+                chatPrefs.edit().putBoolean("real_time_voice_reply", v).apply()
+              },
+            ),
+            Triple(
+              "In-app TTS only",
+              "Never use the system TTS engine for voice replies. Prevents issues with third-party TTS apps (SherpaTTS, offline Translator). Requires a model loaded in the Voice tab.",
+              inAppTtsOnly to { v: Boolean ->
+                inAppTtsOnly = v
+                chatPrefs.edit().putBoolean("in_app_tts_only", v).apply()
+              },
+            ),
+            Triple(
+              "Keep screen on in chat",
+              "Prevent the screen from sleeping while AI Chat is open.",
+              keepScreenOnInChat to { v: Boolean ->
+                keepScreenOnInChat = v
+                chatPrefs.edit().putBoolean("keep_screen_on_in_chat", v).apply()
+              },
+            ),
+          ).forEach { (title, desc, statePair) ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium))
+                Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+              androidx.compose.material3.Switch(
+                checked = statePair.first,
+                onCheckedChange = statePair.second,
+              )
             }
           }
 
@@ -452,7 +696,7 @@ fun SettingsDialog(
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-              "Box fork version: v1.0.1",
+              "Box version: v${BuildConfig.PUBLIC_VERSION} (${BuildConfig.BUILD_VARIANT})",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

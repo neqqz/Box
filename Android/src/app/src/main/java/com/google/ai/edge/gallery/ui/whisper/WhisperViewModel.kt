@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.whisper.WhisperEngine
+import com.google.ai.edge.gallery.whisper.WhisperSegment
 import com.google.ai.edge.gallery.whisper.toFloat32
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,9 @@ data class WhisperUiState(
     val isRecording: Boolean = false,
     val isTranscribing: Boolean = false,
     val transcript: String = "",
+    val segments: List<WhisperSegment> = emptyList(),
+    val diarizedSegments: List<DiarizedSegment> = emptyList(),
+    val diarizationEnabled: Boolean = false,
     val errorMessage: String? = null,
 )
 
@@ -99,10 +103,16 @@ class WhisperViewModel @Inject constructor() : ViewModel() {
                 return@launch
             }
 
-            val result = engine.transcribe(samples)
+            val segments = engine.transcribeWithSegments(samples)
+            val result = if (segments.isNotEmpty()) {
+                segments.joinToString(" ") { it.text }
+            } else {
+                engine.transcribe(samples)
+            }
             _uiState.value = _uiState.value.copy(
                 isTranscribing = false,
                 transcript = result.ifEmpty { _uiState.value.transcript },
+                segments = segments,
                 errorMessage = if (result.isEmpty()) "Could not transcribe audio" else null,
             )
         }

@@ -318,23 +318,42 @@ fun StatusBarColorController(useDarkTheme: Boolean) {
 
 @Composable
 fun GalleryTheme(content: @Composable () -> Unit) {
-  val themeOverride = ThemeSettings.themeOverride
-  val darkTheme: Boolean =
-    (isSystemInDarkTheme() || themeOverride.value == Theme.THEME_DARK) &&
-      themeOverride.value != Theme.THEME_LIGHT
-  val view = LocalView.current
+  val themeOverride = ThemeSettings.themeOverride.value
+  val customTheme = ThemeSettings.customTheme.value
+  val catppuccinFlavor = ThemeSettings.catppuccinFlavor.value
+  val catppuccinAccent = ThemeSettings.catppuccinAccent.value
+  val draculaAccent = ThemeSettings.draculaAccent.value
+  val ptyxisPalette = ThemeSettings.ptyxisPalette.value
+  val ptyxisExtendedPalette = ThemeSettings.ptyxisExtendedPalette.value
+  val appFont = ThemeSettings.appFont.value
+  val fontScale = ThemeSettings.fontScale.floatValue
 
-  StatusBarColorController(useDarkTheme = darkTheme)
-
-  // Box: Use Material 3 You dynamic colors extracted from wallpaper.
-  // minSdk 35 guarantees dynamic color is always available.
-  val context = view.context
-  val colorScheme = when {
-    darkTheme -> androidx.compose.material3.dynamicDarkColorScheme(context)
-    else -> androidx.compose.material3.dynamicLightColorScheme(context)
+  val darkTheme: Boolean = when (customTheme) {
+    CustomTheme.LIGHT -> false
+    CustomTheme.CATPPUCCIN -> catppuccinFlavor != CatppuccinFlavor.LATTE
+    CustomTheme.DRACULA, CustomTheme.PTYXIS -> true
+    CustomTheme.PTYXIS_EXTENDED -> ptyxisExtendedPalette != PtyxisExtendedPalette.GITHUB_LIGHT
+    CustomTheme.SYSTEM ->
+      (isSystemInDarkTheme() || themeOverride == Theme.THEME_DARK) &&
+        themeOverride != Theme.THEME_LIGHT
   }
 
-  // Derive custom colors from the dynamic scheme for backward compatibility
+  val view = LocalView.current
+  StatusBarColorController(useDarkTheme = darkTheme)
+
+  val context = view.context
+  val colorScheme = when (customTheme) {
+    CustomTheme.CATPPUCCIN -> catppuccinColorScheme(catppuccinFlavor, catppuccinAccent)
+    CustomTheme.DRACULA -> draculaColorScheme(draculaAccent)
+    CustomTheme.PTYXIS -> ptyxisColorScheme(ptyxisPalette)
+    CustomTheme.PTYXIS_EXTENDED -> ptyxisExtendedColorScheme(ptyxisExtendedPalette)
+    CustomTheme.LIGHT -> androidx.compose.material3.dynamicLightColorScheme(context)
+    CustomTheme.SYSTEM ->
+      if (darkTheme) androidx.compose.material3.dynamicDarkColorScheme(context)
+      else androidx.compose.material3.dynamicLightColorScheme(context)
+  }
+
+  // Derive custom colors from the active scheme for backward compatibility
   val customColorsPalette = if (darkTheme) {
     darkCustomColors.copy(
       userBubbleBgColor = colorScheme.primaryContainer,
@@ -353,13 +372,15 @@ fun GalleryTheme(content: @Composable () -> Unit) {
     )
   }
 
+  val typography = buildAppTypography(appFont.fontFamily, fontScale)
+
   CompositionLocalProvider(LocalCustomColors provides customColorsPalette) {
-    MaterialTheme(colorScheme = colorScheme, typography = AppTypography, content = content)
+    MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
   }
 
   // Make sure the navigation bar stays transparent on manual theme changes.
   LaunchedEffect(darkTheme) {
-    val window = (view.context as Activity).window
+    val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       window.isNavigationBarContrastEnforced = false
