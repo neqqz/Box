@@ -195,9 +195,7 @@ dependencies {
 
 protobuf {
   protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
-  generateProtoTasks { all().forEach { it.import java.util.Properties
-
-plugins { create("java") { option("lite") } } } }
+  generateProtoTasks { all().forEach { it.plugins { create("java") { option("lite") } } } }
 }
 
 // OSS Licenses plugin uses groovy.util.XmlSlurper which was moved to groovy-xml in Groovy 4.x
