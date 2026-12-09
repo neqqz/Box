@@ -42,8 +42,25 @@ object LlamaCppModelHelper : LlmModelHelper {
             key = ConfigKeys.TEMPERATURE, defaultValue = DEFAULT_TEMPERATURE
         )
 
+        val prefs = context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+        val availableProcessors = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val configuredThreads = prefs.getInt("llama_num_threads", 0)
+        val numThreads = if (configuredThreads <= 0) {
+            (availableProcessors / 2).coerceIn(4, 8).coerceAtMost(availableProcessors)
+        } else {
+            configuredThreads.coerceAtMost(availableProcessors)
+        }
+        val configuredContextSize = prefs.getInt("llama_context_size", 0)
+        val contextSize = if (configuredContextSize > 0) configuredContextSize.toLong() else null
+        val useMmap = prefs.getBoolean("llama_use_mmap", false)
+        val useMlock = prefs.getBoolean("llama_use_mlock", false)
+
         val modelPath = model.getPath(context = context)
-        Log.d(TAG, "Initializing llama.cpp engine for: $modelPath")
+        Log.d(
+            TAG,
+            "Initializing llama.cpp engine for: $modelPath " +
+                "(threads=$numThreads, contextSize=${contextSize ?: "auto<=4096"}, mmap=$useMmap, mlock=$useMlock)"
+        )
 
         val engine = LlamaCppEngine()
         engines[model.name] = engine
@@ -52,7 +69,10 @@ object LlamaCppModelHelper : LlmModelHelper {
             temperature = temperature,
             topP = topP,
             topK = topK,
-            numThreads = Runtime.getRuntime().availableProcessors().coerceAtMost(8),
+            contextSize = contextSize,
+            numThreads = numThreads,
+            useMmap = useMmap,
+            useMlock = useMlock,
         )
 
         engine.loadModel(

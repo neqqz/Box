@@ -77,12 +77,13 @@ class SmolLM {
         val contextSize: Long? = null,
         val chatTemplate: String? = null,
         val numThreads: Int = 4,
-        val useMmap: Boolean = true,
+        val useMmap: Boolean = false,
         val useMlock: Boolean = false,
     )
 
     object DefaultParams {
         const val CONTEXT_SIZE: Long = 2048L
+        const val MAX_AUTO_CONTEXT_SIZE: Long = 4096L
         const val CHAT_TEMPLATE: String =
             "{% for message in messages %}{% if loop.first and messages[0]['role'] != 'system' %}{{ '<|im_start|>system You are a helpful AI assistant.<|im_end|> ' }}{% endif %}{{'<|im_start|>' + message['role'] + ' ' + message['content'] + '<|im_end|>' + ' '}}{% endfor %}{% if add_generation_prompt %}{{ '<|im_start|>assistant ' }}{% endif %}"
     }
@@ -92,6 +93,7 @@ class SmolLM {
             val ggufReader = GGUFReader()
             ggufReader.load(modelPath)
             val modelContextSize = ggufReader.getContextSize() ?: DefaultParams.CONTEXT_SIZE
+            val autoContextSize = modelContextSize.coerceAtMost(DefaultParams.MAX_AUTO_CONTEXT_SIZE)
             val modelChatTemplate = ggufReader.getChatTemplate() ?: DefaultParams.CHAT_TEMPLATE
             nativePtr = loadModel(
                 modelPath,
@@ -101,7 +103,7 @@ class SmolLM {
                 params.topK,
                 params.repeatPenalty,
                 params.storeChats,
-                params.contextSize ?: modelContextSize,
+                params.contextSize ?: autoContextSize,
                 params.chatTemplate ?: modelChatTemplate,
                 params.numThreads,
                 params.useMmap,

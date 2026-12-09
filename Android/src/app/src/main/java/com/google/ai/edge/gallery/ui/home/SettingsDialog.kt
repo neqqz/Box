@@ -158,7 +158,7 @@ private val GGUF_SETTINGS = listOf(
   GgufSetting(
     key = "llama_context_size",
     label = "Context size",
-    description = "Tokens of conversation kept in memory. Auto caps by model and device RAM.",
+    description = "Tokens of conversation the model keeps in memory. Auto caps by model and device RAM; larger values use more memory.",
     type = GgufSettingType.INT_DROPDOWN,
     options = listOf("Auto" to 0, "2048" to 2048, "4096" to 4096, "8192" to 8192, "16384" to 16384, "32768" to 32768),
     defaultInt = 0,
@@ -166,7 +166,7 @@ private val GGUF_SETTINGS = listOf(
   GgufSetting(
     key = "llama_num_threads",
     label = "CPU threads",
-    description = "Threads used while generating. Auto uses performance cores only.",
+    description = "Threads used while generating. Auto uses the performance cores only — using every core can be slower, not faster.",
     type = GgufSettingType.INT_DROPDOWN,
     options = listOf("Auto" to 0, "2" to 2, "4" to 4, "6" to 6, "8" to 8),
     defaultInt = 0,
@@ -174,7 +174,7 @@ private val GGUF_SETTINGS = listOf(
   GgufSetting(
     key = "llama_gpu_layers",
     label = "GPU layers",
-    description = "Model layers offloaded to GPU when accelerator is GPU. Lower if a model fails on GPU.",
+    description = "Model layers offloaded to the GPU when a chat's accelerator is set to GPU. All is fastest; lower it only if a model fails to load on GPU.",
     type = GgufSettingType.INT_DROPDOWN,
     options = listOf("All" to 99, "64" to 64, "48" to 48, "32" to 32, "24" to 24, "16" to 16, "8" to 8, "0 (CPU only)" to 0),
     defaultInt = 99,
@@ -182,14 +182,14 @@ private val GGUF_SETTINGS = listOf(
   GgufSetting(
     key = "llama_use_mmap",
     label = "Memory-map model file (mmap)",
-    description = "Off (default): read fully into RAM at load for faster first response. On: stream from storage.",
+    description = "Off (default): the model is read fully into RAM at load — first responses start much faster. On: weights stream from storage as needed — lower RAM use, much slower first response. Turn on only if a very large model fails to load.",
     type = GgufSettingType.SWITCH,
     defaultBool = false,
   ),
   GgufSetting(
     key = "llama_use_mlock",
     label = "Lock model in memory (mlock)",
-    description = "Prevent model weights from being swapped out. Reserves RAM while loaded.",
+    description = "Prevent model weights from being swapped out. Can smooth generation on some devices but reserves the RAM permanently while loaded.",
     type = GgufSettingType.SWITCH,
     defaultBool = false,
   ),
@@ -796,7 +796,7 @@ private fun CustomThemeSection(context: Context) {
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("Monochrome accents", style = MaterialTheme.typography.bodySmall)
+          Text("Match accent everywhere", style = MaterialTheme.typography.bodySmall)
           androidx.compose.material3.Switch(
             checked = currentMono,
             onCheckedChange = { ThemeSettings.setMonochromeAccents(context, it) },
@@ -829,7 +829,7 @@ private fun CustomThemeSection(context: Context) {
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("Monochrome accents", style = MaterialTheme.typography.bodySmall)
+          Text("Match accent everywhere", style = MaterialTheme.typography.bodySmall)
           androidx.compose.material3.Switch(
             checked = currentMono,
             onCheckedChange = { ThemeSettings.setMonochromeAccents(context, it) },
@@ -1085,8 +1085,20 @@ private fun PrefSwitchRow(
 private fun ChatPrefsSection(context: Context) {
   val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    PrefSwitchRow(prefs, "chat_show_tps", false, "Show tokens per second", "Display generation speed below each response.")
-    PrefSwitchRow(prefs, "chat_restore_memory", true, "Restore chat memory", "Re-feed recent conversation context when reopening a saved chat.")
+    PrefSwitchRow(
+      prefs,
+      "chat_show_tps",
+      false,
+      "Show tokens per second",
+      "Show a decode-speed stat under every chat reply, like GGUF models already do. For LiteRT models the number is measured from the response stream, so it's a close approximation.",
+    )
+    PrefSwitchRow(
+      prefs,
+      "chat_restore_memory",
+      true,
+      "Remember reopened chats",
+      "On: reopening a conversation replays its history into the model, so it remembers prior turns (the first send takes longer on big chats). Off: first sends are instant, but the model treats a reopened chat as new.",
+    )
     PrefSwitchRow(prefs, "keep_screen_on", false, "Keep screen on in chat", "Prevent the screen from sleeping while AI Chat is open.")
     PrefSwitchRow(prefs, "haptic_on_send", false, "Haptic feedback on send", "Vibrate briefly when a message is sent.")
     PrefSwitchRow(prefs, "confirm_before_clear", true, "Confirm before clearing chat", "Show a confirmation dialog before the reset button clears the conversation.")
@@ -1109,7 +1121,7 @@ private fun DownloadsUpdatesSection(context: Context) {
       Column(modifier = Modifier.weight(1f)) {
         Text("Download models on Wi-Fi only", style = MaterialTheme.typography.bodySmall)
         Text(
-          "Wait for an unmetered network instead of using mobile data.",
+          "Model downloads wait for an unmetered network instead of using mobile data. Applies to downloads started after changing this.",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1130,7 +1142,7 @@ private fun DownloadsUpdatesSection(context: Context) {
       Column(modifier = Modifier.weight(1f)) {
         Text("Check for updates automatically", style = MaterialTheme.typography.bodySmall)
         Text(
-          "Check GitHub for a newer Box release when the app opens.",
+          "Box asks GitHub for a newer release when the app opens (at most every few hours) and shows a banner if there is one. Off: no automatic network call — the manual check below still works.",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1277,7 +1289,7 @@ private fun GgufSettingsSection(context: Context) {
 
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Text(
-      "Engine options for imported GGUF models (llama.cpp). Applied the next time a GGUF model loads.",
+      "Engine options for imported GGUF models (llama.cpp). Applied the next time a GGUF model loads. LiteRT models are not affected.",
       style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
