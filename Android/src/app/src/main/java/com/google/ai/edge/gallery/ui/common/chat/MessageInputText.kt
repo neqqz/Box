@@ -180,7 +180,6 @@ fun MessageInputText(
   onAmplitudeChanged: (Int) -> Unit,
   onSkillsClicked: () -> Unit = {},
   onMcpClicked: (() -> Unit)? = null,
-  onMcpClicked: (() -> Unit)? = null,
   onPickedImagesChanged: (List<Bitmap>) -> Unit = {},
   onPickedAudioClipsChanged: (List<AudioClip>) -> Unit = {},
   showPromptTemplatesInMenu: Boolean = false,
