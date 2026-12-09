@@ -43,6 +43,10 @@ class LlamaCppEngine {
     var isGenerating = false
         private set
 
+    @Volatile
+    var lastTokensPerSecond: Float = -1f
+        private set
+
     data class GenerationResult(
         val response: String,
         val tokensPerSecond: Float,
@@ -163,6 +167,7 @@ class LlamaCppEngine {
             generationJob = CoroutineScope(Dispatchers.Default).launch {
                 try {
                     isGenerating = true
+                    lastTokensPerSecond = -1f
                     var fullResponse = ""
                     var lastDisplayed = ""
 
@@ -210,12 +215,15 @@ class LlamaCppEngine {
                         if (fullResponse.isNotBlank()) "(No visible content produced)" else "(Empty response)"
                     }
 
+                    val tps = instance.getResponseGenerationSpeed()
+                    lastTokensPerSecond = tps
+
                     withContext(Dispatchers.Main) {
                         isGenerating = false
                         onComplete(
                             GenerationResult(
                                 response = finalResponse,
-                                tokensPerSecond = instance.getResponseGenerationSpeed(),
+                                tokensPerSecond = tps,
                                 durationSeconds = duration.inWholeSeconds.toInt(),
                                 contextLengthUsed = instance.getContextLengthUsed(),
                             )

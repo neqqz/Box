@@ -326,11 +326,19 @@ open class LlmChatViewModelBase() : ChatViewModel() {
 
                 // Incrementally update the streamed partial results.
                 val latencyMs: Long = if (done) System.currentTimeMillis() - start else -1
+                val tokensPerSecond: Float =
+                  if (done) {
+                    (model.instance as? com.google.ai.edge.gallery.engine.LlamaCppEngine)
+                      ?.lastTokensPerSecond ?: -1f
+                  } else {
+                    -1f
+                  }
                 if (partialResult.isNotEmpty() || wasLoading || done) {
                   updateLastTextMessageContentIncrementally(
                     model = model,
                     partialContent = partialResult,
                     latencyMs = latencyMs.toFloat(),
+                    tokensPerSecond = tokensPerSecond,
                   )
                 }
               }

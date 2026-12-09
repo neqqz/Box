@@ -78,6 +78,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1057,7 +1058,7 @@ private fun PrefSwitchRow(
   title: String,
   description: String,
 ) {
-  var checked by remember { mutableStateOf(prefs.getBoolean(key, default)) }
+  var checked by remember(key) { mutableStateOf(prefs.getBoolean(key, default)) }
   Row(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1296,7 +1297,9 @@ private fun GgufSettingsSection(context: Context) {
     GGUF_SETTINGS.forEach { setting ->
       when (setting.type) {
         GgufSettingType.INT_DROPDOWN -> {
-          val currentVal = prefs.getInt(setting.key, setting.defaultInt)
+          var currentVal by remember(setting.key) {
+            mutableIntStateOf(prefs.getInt(setting.key, setting.defaultInt))
+          }
           val options = setting.options!!
           val selectedLabel = options.firstOrNull { it.second == currentVal }?.first ?: currentVal.toString()
           Column {
@@ -1312,7 +1315,9 @@ private fun GgufSettingsSection(context: Context) {
               options = options.map { it.first },
               selected = selectedLabel,
               onSelect = { idx ->
-                prefs.edit().putInt(setting.key, options[idx].second).apply()
+                val newVal = options[idx].second
+                currentVal = newVal
+                prefs.edit().putInt(setting.key, newVal).apply()
               },
             )
           }
