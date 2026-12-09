@@ -77,8 +77,10 @@ class SmolLM {
         val contextSize: Long? = null,
         val chatTemplate: String? = null,
         val numThreads: Int = 4,
+        val nThreadsBatch: Int = 4,
         val useMmap: Boolean = false,
         val useMlock: Boolean = false,
+        val kvCacheQ8: Boolean = false,
     )
 
     object DefaultParams {
@@ -108,6 +110,8 @@ class SmolLM {
                 params.numThreads,
                 params.useMmap,
                 params.useMlock,
+                params.nThreadsBatch,
+                params.kvCacheQ8,
             )
         }
 
@@ -192,7 +196,7 @@ class SmolLM {
     private external fun loadModel(
         modelPath: String, minP: Float, temperature: Float, topP: Float, topK: Int,
         repeatPenalty: Float, storeChats: Boolean, contextSize: Long, chatTemplate: String,
-        nThreads: Int, useMmap: Boolean, useMlock: Boolean
+        nThreads: Int, useMmap: Boolean, useMlock: Boolean, nThreadsBatch: Int, kvCacheQ8: Boolean
     ): Long
 
     private external fun addChatMessage(modelPtr: Long, message: String, role: String)

@@ -3,7 +3,9 @@
 
 #include "llama.h"
 #include "common.h"
+#include "speculative.h"
 #include "ggml.h"
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -11,7 +13,7 @@ class LLMInference {
 public:
     void loadModel(const char *model_path, float minP, float temperature, float topP, int topK,
                    float repeatPenalty, bool storeChats, long contextSize, const char *chatTemplate,
-                   int nThreads, bool useMmap, bool useMlock);
+                   int nThreads, bool useMmap, bool useMlock, int nThreadsBatch, bool kvCacheQ8);
     void addChatMessage(const char *message, const char *role);
     void resetConversation();
     float getResponseGenerationTime() const;
@@ -29,6 +31,11 @@ private:
     llama_batch *_batch = nullptr;
     llama_token _currToken;
 
+    common_speculative *_spec = nullptr;
+    common_params_speculative _specParams;
+    llama_tokens _historyTokens;
+    std::deque<llama_token> _pendingTokens;
+
     std::vector<llama_chat_message> _messages;
     std::vector<char> _formattedMessages;
     std::vector<llama_token> _promptTokens;
@@ -44,6 +51,7 @@ private:
 
     llama_batch g_batch;
 
+    std::string _emitToken(llama_token token);
     static bool _isValidUtf8(const char *response);
 };
 

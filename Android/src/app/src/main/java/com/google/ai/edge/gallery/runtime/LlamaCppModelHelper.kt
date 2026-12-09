@@ -54,12 +54,13 @@ object LlamaCppModelHelper : LlmModelHelper {
         val contextSize = if (configuredContextSize > 0) configuredContextSize.toLong() else null
         val useMmap = prefs.getBoolean("llama_use_mmap", false)
         val useMlock = prefs.getBoolean("llama_use_mlock", false)
+        val kvCacheQ8 = prefs.getBoolean("llama_kv_cache_q8", false)
 
         val modelPath = model.getPath(context = context)
         Log.d(
             TAG,
             "Initializing llama.cpp engine for: $modelPath " +
-                "(threads=$numThreads, contextSize=${contextSize ?: "auto<=4096"}, mmap=$useMmap, mlock=$useMlock)"
+                "(threads=$numThreads/$availableProcessors, contextSize=${contextSize ?: "auto<=4096"}, mmap=$useMmap, mlock=$useMlock, q8kv=$kvCacheQ8)"
         )
 
         val engine = LlamaCppEngine()
@@ -71,8 +72,10 @@ object LlamaCppModelHelper : LlmModelHelper {
             topK = topK,
             contextSize = contextSize,
             numThreads = numThreads,
+            nThreadsBatch = availableProcessors,
             useMmap = useMmap,
             useMlock = useMlock,
+            kvCacheQ8 = kvCacheQ8,
         )
 
         engine.loadModel(
