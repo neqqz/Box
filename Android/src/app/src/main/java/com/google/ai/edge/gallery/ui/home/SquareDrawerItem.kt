@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.sp
 fun SquareDrawerItem(
   label: String,
   description: String,
-  icon: ImageVector,
+  icon: ImageVector?,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   iconBrush: Brush? = null,
@@ -69,28 +69,30 @@ fun SquareDrawerItem(
       horizontalAlignment = Alignment.Start,
       modifier = Modifier.padding(18.dp).fillMaxSize(),
     ) {
-      Icon(
-        icon,
-        contentDescription = null,
-        modifier =
-          Modifier.size(40.dp)
-            .then(
-              if (iconBrush != null) {
-                Modifier.graphicsLayer(
-                    // Required for some devices to blend correctly
-                    alpha = 0.99f
-                  )
-                  .drawWithContent {
-                    // Draws the icon first
-                    drawContent()
-                    // Masks the brush to the icon's shape
-                    drawRect(brush = iconBrush, blendMode = BlendMode.SrcIn)
-                  }
-              } else {
-                Modifier
-              }
-            ),
-      )
+      if (icon != null) {
+        Icon(
+          icon,
+          contentDescription = null,
+          modifier =
+            Modifier.size(40.dp)
+              .then(
+                if (iconBrush != null) {
+                  Modifier.graphicsLayer(
+                      // Required for some devices to blend correctly
+                      alpha = 0.99f
+                    )
+                    .drawWithContent {
+                      // Draws the icon first
+                      drawContent()
+                      // Masks the brush to the icon's shape
+                      drawRect(brush = iconBrush, blendMode = BlendMode.SrcIn)
+                    }
+                } else {
+                  Modifier
+                }
+              ),
+        )
+      }
       Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
           label,

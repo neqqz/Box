@@ -299,7 +299,7 @@ fun HomeScreen(
                 SquareDrawerItem(
                   label = stringResource(R.string.drawer_settings_label),
                   description = stringResource(R.string.drawer_settings_description),
-                  icon = Icons.Rounded.Settings,
+                  icon = null,
                   onClick = {
                     showSettingsDialog = true
                     scope.launch { drawerState.close() }
@@ -318,7 +318,7 @@ fun HomeScreen(
                 SquareDrawerItem(
                   label = stringResource(R.string.drawer_models_label),
                   description = stringResource(R.string.drawer_models_description),
-                  icon = Icons.AutoMirrored.Rounded.ListAlt,
+                  icon = null,
                   onClick = {
                     scope.launch { drawerState.close() }
                     scope.launch {

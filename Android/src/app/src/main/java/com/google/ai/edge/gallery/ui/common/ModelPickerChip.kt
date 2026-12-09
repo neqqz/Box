@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
+import com.google.ai.edge.gallery.data.MODEL_INFO_ICON_SIZE
 import com.google.ai.edge.gallery.ui.common.modelitem.StatusIcon
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
@@ -108,11 +110,20 @@ fun ModelPickerChip(
             .semantics { contentDescription = cdChangeModel },
       ) Inner@{
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(21.dp)) {
-          StatusIcon(
-            task = task,
-            model = initialModel,
-            downloadStatus = modelManagerUiState.modelDownloadStatus[initialModel.name],
-          )
+          if (modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZED) {
+            Icon(
+              Icons.Rounded.CheckCircle,
+              tint = getTaskBgGradientColors(task = task)[1],
+              contentDescription = stringResource(R.string.cd_done_icon),
+              modifier = Modifier.size(MODEL_INFO_ICON_SIZE),
+            )
+          } else {
+            StatusIcon(
+              task = task,
+              model = initialModel,
+              downloadStatus = modelManagerUiState.modelDownloadStatus[initialModel.name],
+            )
+          }
           this@Inner.AnimatedVisibility(
             visible =
               modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZING,
