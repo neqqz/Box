@@ -30,7 +30,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
-import com.google.ai.edge.gallery.ui.llmchat.LlmChatModelHelper
+import com.google.ai.edge.gallery.runtime.runtimeHelper
 import com.google.ai.edge.gallery.ui.llmchat.LlmModelInstance
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatus
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
@@ -156,34 +156,58 @@ constructor(@ApplicationContext private val appContext: Context) : ViewModel() {
       Log.d(TAG, "Done waiting. Start inference.")
 
       // Run inference.
-      val instance = model.instance as LlmModelInstance
-      val conversation = instance.conversation
-      val contents = mutableListOf<Content>()
-      if (userPrompt.trim().isNotEmpty()) {
-        contents.add(Content.Text(userPrompt))
-      }
+      val instance = model.instance
+      if (instance is LlmModelInstance) {
+        val conversation = instance.conversation
+        val contents = mutableListOf<Content>()
+        if (userPrompt.trim().isNotEmpty()) {
+          contents.add(Content.Text(userPrompt))
+        }
 
-      conversation
-        .sendMessageAsync(Contents.of(contents))
-        .catch {
-          Log.e(TAG, "Failed to run inference", it)
-          onError(it.message ?: "Unknown error")
-        }
-        .onCompletion {
-          setProcessing(processing = false)
-          onProcessDone()
-          resetConversation(model = model, tools = tools)
-        }
-        .collect {
-          setProcessing(processing = false)
-          appendModelResponse(partialResponse = it.toString())
-        }
+        conversation
+          .sendMessageAsync(Contents.of(contents))
+          .catch {
+            Log.e(TAG, "Failed to run inference", it)
+            onError(it.message ?: "Unknown error")
+          }
+          .onCompletion {
+            setProcessing(processing = false)
+            onProcessDone()
+            resetConversation(model = model, tools = tools)
+          }
+          .collect {
+            setProcessing(processing = false)
+            appendModelResponse(partialResponse = it.toString())
+          }
+      } else {
+        model.runtimeHelper.runInference(
+          model = model,
+          input = userPrompt,
+          resultListener = { partialResult, done, _ ->
+            if (partialResult.isNotEmpty()) {
+              setProcessing(processing = false)
+              appendModelResponse(partialResponse = partialResult)
+            }
+            if (done) {
+              setProcessing(processing = false)
+              onProcessDone()
+              resetConversation(model = model, tools = tools)
+            }
+          },
+          cleanUpListener = { setProcessing(processing = false) },
+          onError = { message ->
+            setProcessing(processing = false)
+            onError(message)
+          },
+          coroutineScope = viewModelScope,
+        )
+      }
     }
   }
 
   fun resetConversation(model: Model, tools: List<ToolProvider>) {
     _isResettingConversation.value = true
-    LlmChatModelHelper.resetConversation(
+    model.runtimeHelper.resetConversation(
       model = model,
       supportImage = false,
       supportAudio = false,
@@ -207,10 +231,10 @@ constructor(@ApplicationContext private val appContext: Context) : ViewModel() {
         model = model,
         status = ModelInitializationStatus(status = ModelInitializationStatusType.NOT_INITIALIZED),
       )
-      LlmChatModelHelper.cleanUp(
+      model.runtimeHelper.cleanUp(
         model = model,
         onDone = {
-          LlmChatModelHelper.initialize(
+          model.runtimeHelper.initialize(
             context = context,
             model = model,
             supportImage = false,

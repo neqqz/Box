@@ -77,6 +77,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.DropdownMenu
@@ -133,6 +134,7 @@ import com.google.ai.edge.gallery.data.MAX_IMAGE_COUNT_AI_CORE
 import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.SAMPLE_RATE
 import com.google.ai.edge.gallery.data.Task
+import com.google.ai.edge.gallery.runtime.WebSearchHelper
 import com.google.ai.edge.gallery.ui.common.getTaskIconColor
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.bodyLargeNarrow
@@ -205,6 +207,7 @@ fun MessageInputText(
         .getBoolean("voice_reply_enabled", false)
     )
   }
+  val webSearchEnabled by WebSearchHelper.isEnabled.collectAsState()
 
   val updatePickedImages: (List<Bitmap>) -> Unit = { bitmaps ->
     val isAiCore = modelManagerUiState.selectedModel.runtimeType == RuntimeType.AICORE
@@ -666,6 +669,19 @@ fun MessageInputText(
                       Icons.Rounded.Mic,
                       contentDescription = "Voice input toggle",
                       tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+
+                  // Web search toggle.
+                  IconButton(
+                    onClick = { WebSearchHelper.setEnabled(context, !webSearchEnabled) },
+                  ) {
+                    Icon(
+                      Icons.Rounded.Public,
+                      contentDescription = "Web search toggle",
+                      tint =
+                        if (webSearchEnabled) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }
 

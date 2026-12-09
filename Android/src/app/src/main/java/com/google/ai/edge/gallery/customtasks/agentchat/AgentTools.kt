@@ -25,6 +25,8 @@ import com.google.ai.edge.gallery.common.CallJsSkillResultImage
 import com.google.ai.edge.gallery.common.CallJsSkillResultWebview
 import com.google.ai.edge.gallery.common.LOCAL_URL_BASE
 import com.google.ai.edge.gallery.common.SkillProgressAgentAction
+import com.google.ai.edge.gallery.runtime.WebSearchHelper
+import com.google.ai.edge.gallery.security.OfflineMode
 import com.google.ai.edge.litertlm.Tool
 import com.google.ai.edge.litertlm.ToolParam
 import com.google.ai.edge.litertlm.ToolSet
@@ -81,6 +83,26 @@ class AgentTools() : ToolSet {
       }
 
       mapOf("skill_name" to skillName, "skill_instructions" to skillContent)
+    }
+  }
+
+  /** Search the internet when web search toggle is enabled. */
+  @Tool(description = "Search the internet for up-to-date information.")
+  fun webSearch(
+    @ToolParam(description = "The search query.") query: String
+  ): Map<String, Any> {
+    if (!WebSearchHelper.isEnabled.value) {
+      return mapOf("error" to "Web search is turned off by the user.", "results" to emptyList<Any>())
+    }
+    if (OfflineMode.isEnabled.value) {
+      return mapOf("error" to "Network request blocked: Box is in offline-only mode.", "results" to emptyList<Any>())
+    }
+    return runBlocking(Dispatchers.IO) {
+      val results = WebSearchHelper.search(query)
+      mapOf(
+        "query" to query,
+        "results" to results.map { mapOf("title" to it.title, "snippet" to it.snippet, "url" to it.url) },
+      )
     }
   }
 

@@ -27,7 +27,9 @@ import com.google.ai.edge.gallery.data.local.ChatRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.google.ai.edge.gallery.runtime.WebSearchHelper
 import com.google.ai.edge.gallery.runtime.runtimeHelper
+import com.google.ai.edge.gallery.security.OfflineMode
 import com.google.ai.edge.gallery.security.SecurityUtils
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageError
@@ -397,9 +399,17 @@ open class LlmChatViewModelBase() : ChatViewModel() {
             model.getBooleanConfigValue(key = ConfigKeys.ENABLE_THINKING, defaultValue = false)
         val extraContext = if (enableThinking) mapOf("enable_thinking" to "true") else null
 
+        val effectiveInput =
+          if (WebSearchHelper.isEnabled.value && input.isNotBlank() && !OfflineMode.isEnabled.value) {
+            val results = WebSearchHelper.search(input)
+            WebSearchHelper.formatPromptWithSearchResults(input, results)
+          } else {
+            input
+          }
+
         model.runtimeHelper.runInference(
           model = model,
-          input = input,
+          input = effectiveInput,
           images = images,
           audioClips = audioClips,
           resultListener = resultListener,

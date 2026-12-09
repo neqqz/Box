@@ -23,11 +23,11 @@ import androidx.lifecycle.viewModelScope
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.runtime.runtimeHelper
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessage
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageWarning
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
-import com.google.ai.edge.gallery.ui.llmchat.LlmChatModelHelper
 import com.google.ai.edge.gallery.ui.llmchat.LlmModelInstance
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -105,23 +105,46 @@ constructor(
       isResettingConversation.first { !it }
       Log.d(TAG, "Done waiting. Start inference.")
 
-      val instance = model.instance as LlmModelInstance
-      val conversation = instance.conversation
-      val contents = mutableListOf<Content>()
-      if (instructionText.trim().isNotEmpty()) {
-        contents.add(Content.Text(instructionText))
-      }
+      val instance = model.instance
+      if (instance is LlmModelInstance) {
+        val conversation = instance.conversation
+        val contents = mutableListOf<Content>()
+        if (instructionText.trim().isNotEmpty()) {
+          contents.add(Content.Text(instructionText))
+        }
 
-      try {
-        val responseMessage = conversation.sendMessage(Contents.of(contents))
-        val response = responseMessage.toString()
-        Log.d(TAG, "Done processing user instruction. Response: $response")
-        onDone(response)
-      } catch (e: Exception) {
-        Log.e(TAG, "Failed to run inference", e)
-        onError(e.message ?: context.getString(R.string.unknown_error))
-      } finally {
-        setProcessing(processing = false)
+        try {
+          val responseMessage = conversation.sendMessage(Contents.of(contents))
+          val response = responseMessage.toString()
+          Log.d(TAG, "Done processing user instruction. Response: $response")
+          onDone(response)
+        } catch (e: Exception) {
+          Log.e(TAG, "Failed to run inference", e)
+          onError(e.message ?: context.getString(R.string.unknown_error))
+        } finally {
+          setProcessing(processing = false)
+        }
+      } else {
+        val responseBuilder = StringBuilder()
+        model.runtimeHelper.runInference(
+          model = model,
+          input = instructionText,
+          resultListener = { partialResult, done, _ ->
+            if (partialResult.isNotEmpty()) {
+              responseBuilder.append(partialResult)
+            }
+            if (done) {
+              setProcessing(processing = false)
+              onDone(responseBuilder.toString())
+            }
+          },
+          cleanUpListener = { setProcessing(processing = false) },
+          onError = { message ->
+            setProcessing(processing = false)
+            onError(message)
+          },
+          coroutineScope = viewModelScope,
+        )
       }
     }
   }
@@ -162,10 +185,10 @@ constructor(
 
     viewModelScope.launch(Dispatchers.Default) {
       setResettingEngine(resetting = true)
-      LlmChatModelHelper.cleanUp(
+      model.runtimeHelper.cleanUp(
         model = model,
         onDone = {
-          LlmChatModelHelper.initialize(
+          model.runtimeHelper.initialize(
             context = context,
             model = model,
             supportImage = false,
@@ -207,7 +230,7 @@ constructor(
           prevAction = prevAction,
         )
       Log.d(TAG, "Current system prompt:\n$curSystemPrompt")
-      LlmChatModelHelper.resetConversation(
+      model.runtimeHelper.resetConversation(
         model = model,
         supportImage = false,
         supportAudio = false,

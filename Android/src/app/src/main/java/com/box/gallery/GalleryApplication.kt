@@ -18,6 +18,7 @@ package com.box.gallery
 
 import android.app.Application
 import com.google.ai.edge.gallery.data.DataStoreRepository
+import com.google.ai.edge.gallery.runtime.WebSearchHelper
 import com.google.ai.edge.gallery.security.McpSettings
 import com.google.ai.edge.gallery.security.OfflineMode
 import com.google.ai.edge.gallery.security.SecurityAuditLog
@@ -36,9 +37,10 @@ class GalleryApplication : Application() {
     // Load saved theme, palette, and font settings.
     ThemeSettings.initFromPrefs(this, dataStoreRepository.readTheme())
 
-    // Box: Initialize offline mode and MCP settings from saved preferences
+    // Box: Initialize offline mode, MCP settings, and web search toggle from saved preferences
     OfflineMode.init(this)
     McpSettings.init(this)
+    WebSearchHelper.init(this)
 
     SecurityAuditLog.log(this, "APPLICATION_CREATED")
   }
