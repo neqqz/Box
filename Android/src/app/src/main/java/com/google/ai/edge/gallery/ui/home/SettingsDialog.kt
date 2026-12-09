@@ -268,6 +268,7 @@ fun SettingsDialog(
           var expandAppearance by remember { mutableStateOf(false) }
           var expandSecurity by remember { mutableStateOf(false) }
           var expandNetwork by remember { mutableStateOf(false) }
+          var expandChatVoice by remember { mutableStateOf(false) }
           var expandChat by remember { mutableStateOf(false) }
           var expandDownloads by remember { mutableStateOf(false) }
           var expandGguf by remember { mutableStateOf(false) }
@@ -599,6 +600,14 @@ fun SettingsDialog(
                 }
               }
             }
+          }
+
+          SettingsAccordionSection(
+            title = "Chat & Voice",
+            expanded = expandChatVoice,
+            onToggle = { expandChatVoice = !expandChatVoice },
+          ) {
+            ChatVoicePrefsSection(context)
           }
 
           SettingsAccordionSection(
@@ -1035,13 +1044,13 @@ private fun SettingsAccordionSection(
     ) {
       Text(
         title,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.primary,
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
       )
       Icon(
         if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
         contentDescription = if (expanded) "Collapse" else "Expand",
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        tint = MaterialTheme.colorScheme.primary,
       )
     }
     AnimatedVisibility(visible = expanded) {
@@ -1093,9 +1102,20 @@ private fun PrefSwitchRow(
 }
 
 @Composable
+private fun ChatVoicePrefsSection(context: Context) {
+  val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    PrefSwitchRow(prefs, "keep_screen_on", false, "Keep screen on in chat", "Prevent the screen from sleeping while AI Chat is open.")
+    PrefSwitchRow(prefs, "haptic_on_send", false, "Haptic feedback on send", "Vibrate briefly when a message is sent.")
+    PrefSwitchRow(prefs, "confirm_before_clear", true, "Confirm before clearing chat", "Show a confirmation dialog before the reset button clears the conversation.")
+    PrefSwitchRow(prefs, "auto_collapse_thinking", true, "Auto-collapse thinking blocks", "Automatically collapse the model's reasoning block when generation finishes.")
+  }
+}
+
+@Composable
 private fun ChatPrefsSection(context: Context) {
   val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     PrefSwitchRow(
       prefs,
       "chat_show_tps",
@@ -1110,10 +1130,6 @@ private fun ChatPrefsSection(context: Context) {
       "Remember reopened chats",
       "On: reopening a conversation replays its history into the model, so it remembers prior turns (the first send takes longer on big chats). Off: first sends are instant, but the model treats a reopened chat as new.",
     )
-    PrefSwitchRow(prefs, "keep_screen_on", false, "Keep screen on in chat", "Prevent the screen from sleeping while AI Chat is open.")
-    PrefSwitchRow(prefs, "haptic_on_send", false, "Haptic feedback on send", "Vibrate briefly when a message is sent.")
-    PrefSwitchRow(prefs, "confirm_before_clear", true, "Confirm before clearing chat", "Show a confirmation dialog before the reset button clears the conversation.")
-    PrefSwitchRow(prefs, "auto_collapse_thinking", true, "Auto-collapse thinking blocks", "Automatically collapse the model's reasoning block when generation finishes.")
   }
 }
 
