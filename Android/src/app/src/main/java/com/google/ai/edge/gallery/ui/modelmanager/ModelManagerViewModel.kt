@@ -56,6 +56,7 @@ import com.google.ai.edge.gallery.proto.AccessTokenData
 import com.google.ai.edge.gallery.proto.ImportedModel
 import com.google.ai.edge.gallery.proto.Theme
 import com.google.ai.edge.gallery.runtime.aicore.AICoreModelHelper
+import com.google.ai.edge.gallery.ui.common.applySavedModelDefaults
 import com.google.gson.Gson
 import com.google.gson.JsonSyntaxException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -259,6 +260,7 @@ constructor(
     for (task in curTasks) {
       for (model in task.models) {
         model.preProcess()
+        applySavedModelDefaults(context, model)
       }
       // Move the model that is best for this task to the front.
       val bestModel = task.models.find { it.bestForTaskIds.contains(task.id) }
@@ -638,6 +640,7 @@ constructor(
       ) {
         task.models.add(model)
         model.preProcess()
+        applySavedModelDefaults(context, model)
       }
       task.updateTrigger.value = System.currentTimeMillis()
     }
@@ -727,7 +730,10 @@ constructor(
       showBenchmarkButton = false,
       showRunAgainButton = false,
       imported = true,
-    ).also { it.preProcess() }
+    ).also {
+      it.preProcess()
+      applySavedModelDefaults(context, it)
+    }
 
   fun getTokenStatusAndData(): TokenStatusAndData {
     // Try to load token data from DataStore.
@@ -1286,6 +1292,7 @@ constructor(
         runtimeType = RuntimeType.LITERT_LM,
       )
     model.preProcess()
+    applySavedModelDefaults(context, model)
 
     return model
   }
