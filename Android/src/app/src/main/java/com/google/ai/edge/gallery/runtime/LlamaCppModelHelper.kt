@@ -41,6 +41,9 @@ object LlamaCppModelHelper : LlmModelHelper {
         val temperature = model.getFloatConfigValue(
             key = ConfigKeys.TEMPERATURE, defaultValue = DEFAULT_TEMPERATURE
         )
+        val enableSpeculativeDecoding = model.getBooleanConfigValue(
+            key = ConfigKeys.ENABLE_SPECULATIVE_DECODING, defaultValue = false
+        )
 
         val prefs = context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
         val availableProcessors = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
@@ -76,6 +79,7 @@ object LlamaCppModelHelper : LlmModelHelper {
             useMmap = useMmap,
             useMlock = useMlock,
             kvCacheQ8 = kvCacheQ8,
+            enableSpeculativeDecoding = enableSpeculativeDecoding,
         )
 
         engine.loadModel(

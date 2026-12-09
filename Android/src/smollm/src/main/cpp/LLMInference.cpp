@@ -15,7 +15,7 @@ void
 LLMInference::loadModel(const char *model_path, float minP, float temperature, float topP, int topK,
                         float repeatPenalty, bool storeChats, long contextSize,
                         const char *chatTemplate, int nThreads, bool useMmap, bool useMlock,
-                        int nThreadsBatch, bool kvCacheQ8) {
+                        int nThreadsBatch, bool kvCacheQ8, bool enableSpeculativeDecoding) {
     LOGi("loading model with"
          "\n\tmodel_path = %s"
          "\n\tminP = %f"
@@ -29,9 +29,10 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
          "\n\tnThreadsBatch = %d"
          "\n\tuseMmap = %d"
          "\n\tuseMlock = %d"
-         "\n\tkvCacheQ8 = %d",
+         "\n\tkvCacheQ8 = %d"
+         "\n\tenableSpeculativeDecoding = %d",
          model_path, minP, temperature, topP, topK, repeatPenalty, storeChats, contextSize,
-         nThreads, nThreadsBatch, useMmap, useMlock, kvCacheQ8);
+         nThreads, nThreadsBatch, useMmap, useMlock, kvCacheQ8, enableSpeculativeDecoding);
 
     ggml_backend_load_all();
 
@@ -63,16 +64,18 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         throw std::runtime_error("llama_new_context_with_model() returned null");
     }
 
-    _specParams = common_params_speculative{};
-    _specParams.type = COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE;
-    _specParams.n_max = 6;
-    _specParams.n_min = 0;
-    _specParams.ngram_size_n = 8;
-    _specParams.ngram_size_m = 32;
-    _specParams.ngram_min_hits = 1;
-    _spec = common_speculative_init(_specParams, _ctx);
-    if (_spec) {
-        LOGi("Self-speculative decoding (ngram-simple) initialized");
+    if (enableSpeculativeDecoding) {
+        _specParams = common_params_speculative{};
+        _specParams.type = COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE;
+        _specParams.n_max = 6;
+        _specParams.n_min = 0;
+        _specParams.ngram_size_n = 8;
+        _specParams.ngram_size_m = 32;
+        _specParams.ngram_min_hits = 1;
+        _spec = common_speculative_init(_specParams, _ctx);
+        if (_spec) {
+            LOGi("Self-speculative decoding (ngram-simple) initialized");
+        }
     }
 
     llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
@@ -150,6 +153,7 @@ LLMInference::resetConversation() {
     _nCtxUsed = 0;
     _responseGenerationTime = 0;
     _responseNumTokens = 0;
+    _isFirstToken = true;
 }
 
 float
@@ -171,6 +175,7 @@ LLMInference::startCompletion(const char *query) {
     }
     _responseGenerationTime = 0;
     _responseNumTokens = 0;
+    _isFirstToken = true;
     _response.clear();
     _cacheResponseTokens.clear();
     
@@ -382,9 +387,13 @@ LLMInference::completionLoop() {
     llama_token nextOut = _pendingTokens.front();
     _pendingTokens.pop_front();
 
-    auto end = ggml_time_us();
-    _responseGenerationTime += (end - start);
-    _responseNumTokens += 1;
+    if (_isFirstToken) {
+        _isFirstToken = false;
+    } else {
+        auto end = ggml_time_us();
+        _responseGenerationTime += (end - start);
+        _responseNumTokens += 1;
+    }
 
     return _emitToken(nextOut);
 }

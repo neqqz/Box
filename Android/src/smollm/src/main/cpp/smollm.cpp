@@ -6,7 +6,7 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_loadModel(JNIEnv* env, jobject thiz, jst
                                             jfloat temperature, jfloat topP, jint topK, jfloat repeatPenalty,
                                             jboolean storeChats, jlong contextSize,
                                             jstring chatTemplate, jint nThreads, jboolean useMmap, jboolean useMlock,
-                                            jint nThreadsBatch, jboolean kvCacheQ8) {
+                                            jint nThreadsBatch, jboolean kvCacheQ8, jboolean enableSpeculativeDecoding) {
     jboolean    isCopy           = true;
     const char* modelPathCstr    = env->GetStringUTFChars(modelPath, &isCopy);
     auto*       llmInference     = new LLMInference();
@@ -15,7 +15,7 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_loadModel(JNIEnv* env, jobject thiz, jst
     try {
         llmInference->loadModel(modelPathCstr, minP, temperature, topP, topK, repeatPenalty,
                                 storeChats, contextSize, chatTemplateCstr, nThreads, useMmap, useMlock,
-                                nThreadsBatch, kvCacheQ8);
+                                nThreadsBatch, kvCacheQ8, enableSpeculativeDecoding);
     } catch (std::exception& error) {
         env->ReleaseStringUTFChars(modelPath, modelPathCstr);
         env->ReleaseStringUTFChars(chatTemplate, chatTemplateCstr);
