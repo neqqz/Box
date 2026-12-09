@@ -139,6 +139,13 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
           val bytesReadSizeBuffer: MutableList<Long> = mutableListOf()
           val bytesReadLatencyBuffer: MutableList<Long> = mutableListOf()
           for (file in allFiles) {
+            if (file.url.isBlank()) {
+              return@withContext Result.failure(
+                Data.Builder()
+                  .putString(KEY_MODEL_DOWNLOAD_ERROR_MESSAGE, "Download URL is not configured for ${file.fileName}")
+                  .build()
+              )
+            }
             val url = URL(file.url)
 
             val connection = url.openConnection() as HttpURLConnection

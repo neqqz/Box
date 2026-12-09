@@ -117,6 +117,7 @@ fun AgentChatScreen(
   agentTools: AgentTools,
   viewModel: LlmChatViewModel = hiltViewModel(),
   skillManagerViewModel: SkillManagerViewModel = hiltViewModel(),
+  mcpManagerViewModel: McpManagerViewModel = hiltViewModel(),
 ) {
   val context = LocalContext.current
   agentTools.context = context
@@ -125,6 +126,7 @@ fun AgentChatScreen(
   val windowInfo = LocalWindowInfo.current
   val screenWidthDp = remember { with(density) { windowInfo.containerSize.width.toDp() } }
   var showSkillManagerBottomSheet by remember { mutableStateOf(false) }
+  var showMcpManagerBottomSheet by remember { mutableStateOf(false) }
   var showAskInfoDialog by remember { mutableStateOf(false) }
   var currentAskInfoAction by remember { mutableStateOf<AskInfoAgentAction?>(null) }
   var askInfoInputValue by remember { mutableStateOf("") }
@@ -199,6 +201,7 @@ fun AgentChatScreen(
       )
     },
     onSkillClicked = { showSkillManagerBottomSheet = true },
+    onMcpClicked = { showMcpManagerBottomSheet = true },
     showImagePicker = true,
     showAudioPicker = true,
     composableBelowMessageList = { model ->
@@ -481,6 +484,13 @@ fun AgentChatScreen(
           )
         }
       },
+    )
+  }
+
+  if (showMcpManagerBottomSheet) {
+    McpManagerBottomSheet(
+      mcpManagerViewModel = mcpManagerViewModel,
+      onDismiss = { showMcpManagerBottomSheet = false },
     )
   }
 

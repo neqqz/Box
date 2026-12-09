@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.filled.DownloadForOffline
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material3.Icon
@@ -55,16 +55,11 @@ fun StatusIcon(
     horizontalArrangement = Arrangement.Center,
     modifier = modifier,
   ) {
-    val color =
-      if (task != null) {
-        getTaskBgGradientColors(task = task)[1]
-      } else {
-        MaterialTheme.colorScheme.primary
-      }
+    val downloadedColor = Color(0xFF4ADE80)
     if (model.localFileRelativeDirPathOverride.isNotEmpty()) {
       Icon(
-        Icons.Filled.DownloadForOffline,
-        tint = color,
+        Icons.Rounded.CheckCircle,
+        tint = downloadedColor,
         contentDescription = stringResource(R.string.cd_downloaded_icon),
         modifier = Modifier.size(MODEL_INFO_ICON_SIZE),
       )
@@ -80,8 +75,8 @@ fun StatusIcon(
 
         ModelDownloadStatusType.SUCCEEDED -> {
           Icon(
-            Icons.Filled.DownloadForOffline,
-            tint = color,
+            Icons.Rounded.CheckCircle,
+            tint = downloadedColor,
             contentDescription = stringResource(R.string.cd_downloaded_icon),
             modifier = Modifier.size(MODEL_INFO_ICON_SIZE),
           )

@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -113,7 +114,7 @@ fun ModelPickerChip(
           if (modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZED) {
             Icon(
               Icons.Rounded.CheckCircle,
-              tint = getTaskBgGradientColors(task = task)[1],
+              tint = Color(0xFF4ADE80),
               contentDescription = stringResource(R.string.cd_done_icon),
               modifier = Modifier.size(MODEL_INFO_ICON_SIZE),
             )

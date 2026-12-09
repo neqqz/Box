@@ -35,6 +35,7 @@ import com.google.ai.edge.gallery.customtasks.common.CustomTask
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Category
 import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.data.ModelDataFile
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.imagetools.ImageProcessingScreen
 import dagger.Module
@@ -112,7 +113,25 @@ class BonsaiTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.AutoAwesome,
     description = "Text-to-image with Bonsai Image 4B, a ternary-weight build of FLUX.2 [klein] running on CPU via LiteRT.",
     shortDescription = "512×512 on-device text-to-image",
-    models = mutableListOf(simpleModel("Bonsai Image 4B", "512×512, 4 steps (~4.3 GB).", 4_300_000_000L)),
+    models = mutableListOf(
+      Model(
+        name = "Bonsai Image 4B",
+        info = "512×512, 4 steps (~4.3 GB).",
+        url = "https://huggingface.co/litert-community/Bonsai-Image-ternary-4B/resolve/main/dit_gpu_int4b32.tflite?download=true",
+        sizeInBytes = 2_268_520_368L,
+        downloadFileName = "dit_gpu_int4b32.tflite",
+        version = "main",
+        extraDataFiles = listOf(
+          ModelDataFile(name = "textenc_int4.tflite", url = "https://huggingface.co/litert-community/Bonsai-Image-ternary-4B/resolve/main/textenc_int4.tflite?download=true", downloadFileName = "textenc_int4.tflite", sizeInBytes = 1_798_100_240L),
+          ModelDataFile(name = "vae_dec_fp32.tflite", url = "https://huggingface.co/litert-community/Bonsai-Image-ternary-4B/resolve/main/vae_dec_fp32.tflite?download=true", downloadFileName = "vae_dec_fp32.tflite", sizeInBytes = 198_831_180L),
+          ModelDataFile(name = "bonsai_vocab.json", url = "https://huggingface.co/litert-community/Bonsai-Image-ternary-4B/resolve/main/tokenizer/vocab.json?download=true", downloadFileName = "bonsai_vocab.json", sizeInBytes = 2_776_833L),
+          ModelDataFile(name = "bonsai_merges.txt", url = "https://huggingface.co/litert-community/Bonsai-Image-ternary-4B/resolve/main/tokenizer/merges.txt?download=true", downloadFileName = "bonsai_merges.txt", sizeInBytes = 1_671_853L),
+          ModelDataFile(name = "bonsai_added_tokens.json", url = "https://huggingface.co/litert-community/Bonsai-Image-ternary-4B/resolve/main/tokenizer/added_tokens.json?download=true", downloadFileName = "bonsai_added_tokens.json", sizeInBytes = 707L),
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
@@ -129,7 +148,31 @@ class FluxKleinTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.AutoAwesome,
     description = "Text-to-image with Black Forest Labs' FLUX.2 [klein] 4B diffusion transformer via chunked LiteRT graphs.",
     shortDescription = "FLUX.2 on-device text-to-image",
-    models = mutableListOf(simpleModel("FLUX.2 klein 4B", "256×256, 4 steps (~7.4 GB).", 7_400_000_000L)),
+    models = mutableListOf(
+      Model(
+        name = "FLUX.2 klein 4B",
+        info = "256×256, 4 steps (~7.4 GB).",
+        url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/ke_enc0.tflite?download=true",
+        sizeInBytes = 912_190_032L,
+        downloadFileName = "ke_enc0.tflite",
+        version = "main",
+        extraDataFiles = listOf(
+          ModelDataFile(name = "ke_enc1.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/ke_enc1.tflite?download=true", downloadFileName = "ke_enc1.tflite", sizeInBytes = 912_190_032L),
+          ModelDataFile(name = "ke_enc2.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/ke_enc2.tflite?download=true", downloadFileName = "ke_enc2.tflite", sizeInBytes = 912_190_032L),
+          ModelDataFile(name = "kc_prep.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/kc_prep.tflite?download=true", downloadFileName = "kc_prep.tflite", sizeInBytes = 166_174_032L),
+          ModelDataFile(name = "kc_double0.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/kc_double0.tflite?download=true", downloadFileName = "kc_double0.tflite", sizeInBytes = 738_688_720L),
+          ModelDataFile(name = "kc_double1.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/kc_double1.tflite?download=true", downloadFileName = "kc_double1.tflite", sizeInBytes = 492_460_800L),
+          ModelDataFile(name = "kc_single0.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/kc_single0.tflite?download=true", downloadFileName = "kc_single0.tflite", sizeInBytes = 615_367_264L),
+          ModelDataFile(name = "kc_single1.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/kc_single1.tflite?download=true", downloadFileName = "kc_single1.tflite", sizeInBytes = 615_367_264L),
+          ModelDataFile(name = "kc_single2.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/kc_single2.tflite?download=true", downloadFileName = "kc_single2.tflite", sizeInBytes = 615_367_264L),
+          ModelDataFile(name = "kc_single3.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/kc_single3.tflite?download=true", downloadFileName = "kc_single3.tflite", sizeInBytes = 615_367_264L),
+          ModelDataFile(name = "kc_final.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/kc_final.tflite?download=true", downloadFileName = "kc_final.tflite", sizeInBytes = 19_348_608L),
+          ModelDataFile(name = "kv_vae.tflite", url = "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main/kv_vae.tflite?download=true", downloadFileName = "kv_vae.tflite", sizeInBytes = 50_207_984L),
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
@@ -180,7 +223,18 @@ class DewarpTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.CropRotate,
     description = "Straighten a photo of a curved or crumpled page so the text lies flat again.",
     shortDescription = "Flatten photographed documents",
-    models = mutableListOf(simpleModel("Document Dewarp", "On-device page flattening.")),
+    models = mutableListOf(
+      Model(
+        name = "DewarpNet",
+        info = "On-device page flattening (180 MB).",
+        url = "https://huggingface.co/litert-community/DewarpNet-LiteRT/resolve/63b5b2342e7ed0268537b198bb1ba66db6c2eb90/dewarp.tflite?download=true",
+        sizeInBytes = 188_852_928L,
+        downloadFileName = "dewarp.tflite",
+        version = "63b5b2342e7ed0268537b198bb1ba66db6c2eb90",
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
@@ -239,7 +293,23 @@ class SoundGenTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.MusicNote,
     description = "Describe a sound or piece of music and generate it on-device — fully offline.",
     shortDescription = "On-device text-to-audio",
-    models = mutableListOf(simpleModel("SoundGen", "On-device text-to-audio.")),
+    models = mutableListOf(
+      Model(
+        name = "SoundGen",
+        info = "On-device text-to-audio (~1.1 GB).",
+        url = "https://huggingface.co/jegly/audio/resolve/main/dit_model.tflite",
+        sizeInBytes = 344_293_232L,
+        downloadFileName = "sg_core.litert",
+        version = "v1.0.0",
+        extraDataFiles = listOf(
+          ModelDataFile(name = "sg_text.litert", url = "https://huggingface.co/jegly/audio/resolve/main/conditioners_float32.tflite", downloadFileName = "sg_text.litert", sizeInBytes = 440_190_572L),
+          ModelDataFile(name = "sg_decode.litert", url = "https://huggingface.co/jegly/audio/resolve/main/autoencoder_model.tflite", downloadFileName = "sg_decode.litert", sizeInBytes = 312_588_244L),
+          ModelDataFile(name = "sg_vocab.spm", url = "https://huggingface.co/jegly/audio/resolve/main/spiece.model", downloadFileName = "sg_vocab.spm", sizeInBytes = 791_656L),
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
@@ -256,7 +326,23 @@ class SoundGenHdTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.MusicNote,
     description = "Describe a sound or piece of music and generate it on-device in higher quality (up to ~24s).",
     shortDescription = "On-device text-to-audio (HD)",
-    models = mutableListOf(simpleModel("SoundGen HD", "High-quality text-to-audio (up to ~24s).")),
+    models = mutableListOf(
+      Model(
+        name = "SoundGen HD",
+        info = "High-quality text-to-audio (up to ~24s, ~2.1 GB).",
+        url = "https://huggingface.co/jegly/noise/resolve/main/dit_L256_int8.tflite",
+        sizeInBytes = 1_468_553_968L,
+        downloadFileName = "sghd_core.litert",
+        version = "v1.0.0",
+        extraDataFiles = listOf(
+          ModelDataFile(name = "sghd_decode.litert", url = "https://huggingface.co/jegly/noise/resolve/main/ae_dec_L256_int8.tflite", downloadFileName = "sghd_decode.litert", sizeInBytes = 434_121_120L),
+          ModelDataFile(name = "sghd_text.litert", url = "https://huggingface.co/jegly/noise/resolve/main/t5gemma_enc_int8.tflite", downloadFileName = "sghd_text.litert", sizeInBytes = 286_972_704L),
+          ModelDataFile(name = "sghd_vocab.spm", url = "https://huggingface.co/jegly/noise/resolve/main/tokenizer.model", downloadFileName = "sghd_vocab.spm", sizeInBytes = 4_241_003L),
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
@@ -273,7 +359,23 @@ class SoundGenHdLongTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.MusicNote,
     description = "Same high quality as SoundGen HD, but for much longer clips — up to ~3 minutes, fully offline.",
     shortDescription = "On-device text-to-audio (long)",
-    models = mutableListOf(simpleModel("SoundGen HD Long", "Long-form HD text-to-audio (up to ~3 min).")),
+    models = mutableListOf(
+      Model(
+        name = "SoundGen HD Long",
+        info = "Long-form HD text-to-audio (up to ~3 min, ~2.1 GB).",
+        url = "https://huggingface.co/jegly/noise/resolve/main/dit_L2048_int8.tflite",
+        sizeInBytes = 1_469_012_720L,
+        downloadFileName = "sghd_core.litert",
+        version = "v1.0.0",
+        extraDataFiles = listOf(
+          ModelDataFile(name = "sghd_decode.litert", url = "https://huggingface.co/jegly/noise/resolve/main/ae_dec_L2048_int8.tflite", downloadFileName = "sghd_decode.litert", sizeInBytes = 447_063_056L),
+          ModelDataFile(name = "sghd_text.litert", url = "https://huggingface.co/jegly/noise/resolve/main/t5gemma_enc_int8.tflite", downloadFileName = "sghd_text.litert", sizeInBytes = 286_972_704L),
+          ModelDataFile(name = "sghd_vocab.spm", url = "https://huggingface.co/jegly/noise/resolve/main/tokenizer.model", downloadFileName = "sghd_vocab.spm", sizeInBytes = 4_241_003L),
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()

@@ -175,6 +175,7 @@ fun MessageInputText(
   onSetAudioRecorderVisible: (visible: Boolean) -> Unit = {},
   onAmplitudeChanged: (Int) -> Unit,
   onSkillsClicked: () -> Unit = {},
+  onMcpClicked: () -> Unit = {},
   onMcpClicked: (() -> Unit)? = null,
   onPickedImagesChanged: (List<Bitmap>) -> Unit = {},
   onPickedAudioClipsChanged: (List<AudioClip>) -> Unit = {},
@@ -634,13 +635,21 @@ fun MessageInputText(
                     }
                   }
 
-                  // Skills.
+                  // Skills & MCP.
                   if (showSkillsPicker) {
-                    OutlinedButton(
-                      onClick = onSkillsClicked,
-                      enabled = !inProgress && !isResettingSession && !modelInitializing,
-                    ) {
-                      Text(stringResource(R.string.skills))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      OutlinedButton(
+                        onClick = onSkillsClicked,
+                        enabled = !inProgress && !isResettingSession && !modelInitializing,
+                      ) {
+                        Text(stringResource(R.string.skills))
+                      }
+                      OutlinedButton(
+                        onClick = onMcpClicked,
+                        enabled = !inProgress && !isResettingSession && !modelInitializing,
+                      ) {
+                        Text("MCP")
+                      }
                     }
                   }
                 }

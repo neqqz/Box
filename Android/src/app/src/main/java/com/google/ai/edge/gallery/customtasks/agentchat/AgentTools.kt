@@ -55,7 +55,7 @@ class AgentTools() : ToolSet {
   ): Map<String, String> {
     return runBlocking(Dispatchers.Default) {
       val skills = skillManagerViewModel.getSelectedSkills()
-      val skill = skills.find { it.name == skillName.trim() }
+      val skill = skills.find { it.name.equals(skillName.trim(), ignoreCase = true) }
       val skillContent =
         if (skill != null) {
           "---\nname: ${skill.name}\ndescription: ${skill.description}\n---\n\n${skill.instructions}"
@@ -125,7 +125,7 @@ class AgentTools() : ToolSet {
       )
 
       val skills = skillManagerViewModel.getSelectedSkills()
-      val skill = skills.find { it.name == skillName.trim() }
+      val skill = skills.find { it.name.equals(skillName.trim(), ignoreCase = true) }
 
       if (skill == null) {
         _actionChannel.send(
@@ -172,9 +172,10 @@ class AgentTools() : ToolSet {
         }
       }
 
+      val effectiveScriptName = scriptName.trim().ifEmpty { "index.html" }
       // Get the url for the skill.
       val url =
-        skillManagerViewModel.getJsSkillUrl(skillName = skillName, scriptName = scriptName)
+        skillManagerViewModel.getJsSkillUrl(skillName = skill.name, scriptName = effectiveScriptName)
           ?: return@runBlocking mapOf(
             "result" to "JS Skill URL not set properly or skill not found"
           )
