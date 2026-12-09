@@ -831,3 +831,15 @@ fun applySavedModelDefaults(context: Context, model: Model) {
     Log.w(TAG, "Failed to apply saved defaults for ${model.name}", e)
   }
 }
+
+fun saveModelSystemPrompt(context: Context, modelName: String, systemPrompt: String) {
+  context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+    .edit()
+    .putString("model_system_prompt_$modelName", systemPrompt)
+    .apply()
+}
+
+fun loadModelSystemPrompt(context: Context, modelName: String): String {
+  return context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+    .getString("model_system_prompt_$modelName", "") ?: ""
+}

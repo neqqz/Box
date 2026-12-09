@@ -9,6 +9,7 @@ import com.google.ai.edge.gallery.data.DEFAULT_TOPK
 import com.google.ai.edge.gallery.data.DEFAULT_TOPP
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.engine.LlamaCppEngine
+import com.google.ai.edge.gallery.ui.common.loadModelSystemPrompt
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ToolProvider
 import com.jegly.offlineLLM.smollm.SmolLM
@@ -82,9 +83,11 @@ object LlamaCppModelHelper : LlmModelHelper {
             enableSpeculativeDecoding = enableSpeculativeDecoding,
         )
 
+        val savedSystemPrompt = loadModelSystemPrompt(context, model.name)
         engine.loadModel(
             modelPath = modelPath,
             params = params,
+            systemPrompt = savedSystemPrompt,
             onSuccess = {
                 // Store a marker so the ViewModel knows the model is ready
                 model.instance = engine
