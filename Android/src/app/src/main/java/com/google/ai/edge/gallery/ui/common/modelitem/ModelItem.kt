@@ -140,8 +140,12 @@ fun ModelItem(
           modifier = Modifier.fillMaxWidth(),
         )
         // Button to edit defaults, delete model, and expand/collapse button at the right.
+        val isModelAvailable =
+          downloadStatus?.status == ModelDownloadStatusType.SUCCEEDED ||
+            model.localFileRelativeDirPathOverride.isNotEmpty() ||
+            (model.localModelFilePathOverride.isNotEmpty() && model.url.isEmpty())
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.align(Alignment.TopEnd)) {
-          if (model.configs.isNotEmpty()) {
+          if (model.configs.isNotEmpty() && isModelAvailable) {
             IconButton(
               onClick = { showEditDefaultsDialog = true },
               modifier = Modifier.offset(y = (-12).dp),

@@ -23,6 +23,7 @@ package com.google.ai.edge.gallery.ui.modelmanager
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -88,7 +89,7 @@ fun ModelManager(
     )
 
   Scaffold(
-    modifier = modifier.background(bgBrush),
+    modifier = modifier,
     containerColor = Color.Transparent,
     topBar = {
       GalleryTopAppBar(
@@ -97,15 +98,17 @@ fun ModelManager(
       )
     },
   ) { innerPadding ->
-    ModelList(
-      task = task,
-      modelManagerViewModel = viewModel,
-      contentPadding = innerPadding,
-      enableAnimation = enableAnimation,
-      onModelClicked = onModelClicked,
-      onBenchmarkClicked = {},
-      modifier = Modifier.fillMaxSize(),
-    )
+    Box(modifier = Modifier.fillMaxSize().background(bgBrush)) {
+      ModelList(
+        task = task,
+        modelManagerViewModel = viewModel,
+        contentPadding = innerPadding,
+        enableAnimation = enableAnimation,
+        onModelClicked = onModelClicked,
+        onBenchmarkClicked = {},
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
   }
 }
 

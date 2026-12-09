@@ -1360,8 +1360,8 @@ constructor(
   private fun getModelDownloadStatus(model: Model): ModelDownloadStatus {
     Log.d(TAG, "Checking model ${model.name} download status...")
 
-    if (model.localFileRelativeDirPathOverride.isNotEmpty()) {
-      Log.d(TAG, "Model has localFileRelativeDirPathOverride set. Set status to SUCCEEDED")
+    if (model.localFileRelativeDirPathOverride.isNotEmpty() || (model.localModelFilePathOverride.isNotEmpty() && model.url.isEmpty())) {
+      Log.d(TAG, "Model is bundled/local. Set status to SUCCEEDED")
       return ModelDownloadStatus(
         status = ModelDownloadStatusType.SUCCEEDED,
         receivedBytes = 0,

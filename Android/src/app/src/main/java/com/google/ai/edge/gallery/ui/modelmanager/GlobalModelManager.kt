@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -78,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -199,8 +201,19 @@ fun GlobalModelManager(
   // Handle system's edge swipe.
   BackHandler { navigateUp() }
 
+  val bgBrush =
+    Brush.verticalGradient(
+      colors =
+        listOf(
+          lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.14f),
+          lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.05f),
+          MaterialTheme.colorScheme.background,
+        )
+    )
+
   Scaffold(
     modifier = modifier,
+    containerColor = Color.Transparent,
     topBar = {
       CenterAlignedTopAppBar(
         title = {
@@ -250,11 +263,10 @@ fun GlobalModelManager(
       }
     },
   ) { innerPadding ->
-    Box() {
+    Box(modifier = Modifier.fillMaxSize().background(bgBrush)) {
       LazyColumn(
         modifier =
-          Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
-            .fillMaxWidth()
+          Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(top = innerPadding.calculateTopPadding()),
         verticalArrangement = Arrangement.spacedBy(8.dp),

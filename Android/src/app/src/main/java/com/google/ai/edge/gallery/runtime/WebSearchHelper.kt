@@ -92,16 +92,12 @@ object WebSearchHelper {
     if (results.isEmpty()) return query
     val sb = StringBuilder()
     sb.appendLine("Web search results for: \"$query\"")
-    sb.appendLine("---")
-    results.forEachIndexed { idx, r ->
-      sb.appendLine("[${idx + 1}] ${r.title}")
-      if (r.snippet.isNotBlank()) sb.appendLine(r.snippet)
-      if (r.url.isNotBlank()) sb.appendLine("URL: ${r.url}")
-      sb.appendLine()
+    results.take(3).forEachIndexed { idx, r ->
+      val shortSnippet = r.snippet.take(220)
+      sb.appendLine("[${idx + 1}] ${r.title}: $shortSnippet")
     }
-    sb.appendLine("---")
-    sb.appendLine("Use the web search results above if relevant to answer the user's request accurately.")
-    sb.appendLine("User request: $query")
+    sb.appendLine("Answer the user's request using the search results above when relevant.")
+    sb.append("User: $query")
     return sb.toString()
   }
 

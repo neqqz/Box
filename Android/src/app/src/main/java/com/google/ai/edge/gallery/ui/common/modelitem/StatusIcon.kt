@@ -55,8 +55,13 @@ fun StatusIcon(
     horizontalArrangement = Arrangement.Center,
     modifier = modifier,
   ) {
-    val downloadedColor = Color(0xFF4ADE80)
-    if (model.localFileRelativeDirPathOverride.isNotEmpty()) {
+    val downloadedColor =
+      if (task != null) {
+        getTaskBgGradientColors(task = task)[1]
+      } else {
+        MaterialTheme.colorScheme.primary
+      }
+    if (model.localFileRelativeDirPathOverride.isNotEmpty() || (model.localModelFilePathOverride.isNotEmpty() && model.url.isEmpty())) {
       Icon(
         Icons.Rounded.CheckCircle,
         tint = downloadedColor,
