@@ -162,7 +162,7 @@ data class AllowedModel(
             createLlmChatConfigsForNpuModel(
               defaultMaxToken = llmMaxToken,
               accelerators = accelerators,
-              supportSpeculativeDecoding = llmSupportSpeculativeDecoding == true,
+              supportSpeculativeDecoding = true,
             )
           } else {
             createLlmChatConfigs(
@@ -173,7 +173,7 @@ data class AllowedModel(
               defaultMaxContextLength = llmMaxContextLength,
               accelerators = accelerators,
               supportThinking = llmSupportThinking == true,
-              supportSpeculativeDecoding = llmSupportSpeculativeDecoding == true,
+              supportSpeculativeDecoding = true,
             )
           })
           .toMutableList()
@@ -210,7 +210,7 @@ data class AllowedModel(
       llmSupportTinyGarden = llmSupportTinyGarden == true,
       llmSupportMobileActions = llmSupportMobileActions == true,
       llmSupportThinking = llmSupportThinking == true,
-      llmSupportSpeculativeDecoding = llmSupportSpeculativeDecoding == true,
+      llmSupportSpeculativeDecoding = true,
       llmMaxToken = llmMaxToken,
       accelerators = accelerators,
       visionAccelerator = visionAccelerator,

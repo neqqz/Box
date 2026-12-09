@@ -118,6 +118,12 @@ object LlmChatModelHelper : LlmModelHelper {
 
     // Create an instance of LiteRT LM engine and conversation.
     try {
+      val enableSpeculativeDecoding =
+        model.getBooleanConfigValue(
+          key = ConfigKeys.ENABLE_SPECULATIVE_DECODING,
+          defaultValue = false,
+        )
+      ExperimentalFlags.enableSpeculativeDecoding = enableSpeculativeDecoding
       val engine = Engine(engineConfig)
       engine.initialize()
 
