@@ -13,6 +13,7 @@ public:
                    float repeatPenalty, bool storeChats, long contextSize, const char *chatTemplate,
                    int nThreads, bool useMmap, bool useMlock);
     void addChatMessage(const char *message, const char *role);
+    void resetConversation();
     float getResponseGenerationTime() const;
     int getContextSizeUsed() const;
     void startCompletion(const char *query);

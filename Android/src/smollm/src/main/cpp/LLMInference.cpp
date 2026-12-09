@@ -107,6 +107,26 @@ LLMInference::addChatMessage(const char *message, const char *role) {
     _messages.push_back({strdup(actualRole), strdup(message)});
 }
 
+void
+LLMInference::resetConversation() {
+    for (llama_chat_message &msg : _messages) {
+        free((void *) msg.role);
+        free((void *) msg.content);
+    }
+    _messages.clear();
+    _formattedMessages.clear();
+    if (_ctx != nullptr) {
+        _formattedMessages = std::vector<char>(llama_n_ctx(_ctx));
+        llama_memory_clear(llama_get_memory(_ctx), false);
+    }
+    _promptTokens.clear();
+    _response.clear();
+    _cacheResponseTokens.clear();
+    _nCtxUsed = 0;
+    _responseGenerationTime = 0;
+    _responseNumTokens = 0;
+}
+
 float
 LLMInference::getResponseGenerationTime() const {
     if (_responseGenerationTime == 0) return 0.0f;

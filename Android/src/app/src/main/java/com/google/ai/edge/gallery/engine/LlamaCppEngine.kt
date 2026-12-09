@@ -127,11 +127,12 @@ class LlamaCppEngine {
 
             CoroutineScope(Dispatchers.Default).launch {
                 try {
-                    // Close and reopen — this clears the KV cache and message history
-                    // but the OS keeps model pages in memory so reload is fast
-                    instance.close()
-                    instance = SmolLM()
-                    instance.load(modelPath, params)
+                    if (instance.isLoaded()) {
+                        instance.resetConversation()
+                    } else {
+                        instance = SmolLM()
+                        instance.load(modelPath, params)
+                    }
 
                     if (systemPrompt.isNotBlank()) {
                         instance.addSystemPrompt(systemPrompt)

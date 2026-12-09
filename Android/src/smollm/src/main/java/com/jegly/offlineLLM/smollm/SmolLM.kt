@@ -178,6 +178,11 @@ class SmolLM {
         }
     }
 
+    fun resetConversation() {
+        verifyHandle()
+        resetConversation(nativePtr)
+    }
+
     fun isLoaded(): Boolean = nativePtr != 0L
 
     private fun verifyHandle() {
@@ -197,5 +202,6 @@ class SmolLM {
     private external fun startCompletion(modelPtr: Long, prompt: String)
     private external fun completionLoop(modelPtr: Long): String
     private external fun stopCompletion(modelPtr: Long)
+    private external fun resetConversation(modelPtr: Long)
     private external fun benchModel(modelPtr: Long, pp: Int, tg: Int, pl: Int, nr: Int): String
 }
