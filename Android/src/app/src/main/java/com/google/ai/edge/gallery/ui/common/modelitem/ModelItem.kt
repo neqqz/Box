@@ -29,11 +29,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -47,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +60,11 @@ import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.ModelDownloadStatusType
 import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.Task
+import com.google.ai.edge.gallery.ui.common.ConfigDialog
 import com.google.ai.edge.gallery.ui.common.MarkdownText
+import com.google.ai.edge.gallery.ui.common.loadModelSystemPrompt
+import com.google.ai.edge.gallery.ui.common.saveModelDefaults
+import com.google.ai.edge.gallery.ui.common.saveModelSystemPrompt
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.customColors
 
@@ -89,6 +97,8 @@ fun ModelItem(
 
   val isBestOverall = model.bestForTaskIds.contains(task?.id ?: "")
   var isExpanded by remember { mutableStateOf(expanded ?: isBestOverall) }
+  var showEditDefaultsDialog by remember { mutableStateOf(false) }
+  val context = LocalContext.current
 
   val isDownloadFailed = downloadStatus?.status == ModelDownloadStatusType.FAILED
   val isAicore = model.runtimeType == RuntimeType.AICORE
@@ -129,8 +139,21 @@ fun ModelItem(
           isExpanded = isExpanded,
           modifier = Modifier.fillMaxWidth(),
         )
-        // Button to delete model and expand/collapse button at the right.
+        // Button to edit defaults, delete model, and expand/collapse button at the right.
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.align(Alignment.TopEnd)) {
+          if (model.configs.isNotEmpty()) {
+            IconButton(
+              onClick = { showEditDefaultsDialog = true },
+              modifier = Modifier.offset(y = (-12).dp),
+            ) {
+              Icon(
+                Icons.Rounded.Edit,
+                contentDescription = "Edit model defaults",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
           if (model.localFileRelativeDirPathOverride.isEmpty()) {
             DeleteModelButton(
               model = model,
@@ -194,5 +217,25 @@ fun ModelItem(
         }
       }
     }
+  }
+
+  if (showEditDefaultsDialog) {
+    ConfigDialog(
+      title = model.name,
+      configs = model.configs,
+      initialValues = model.configValues,
+      modelName = model.name,
+      showSystemPromptEditorTab = model.isLlm,
+      curSystemPrompt = loadModelSystemPrompt(context, model.name),
+      onDismissed = { showEditDefaultsDialog = false },
+      onOk = { curConfigValues, _, newSystemPrompt ->
+        showEditDefaultsDialog = false
+        saveModelDefaults(context, model.name, curConfigValues)
+        model.configValues = curConfigValues
+        if (model.isLlm) {
+          saveModelSystemPrompt(context, model.name, newSystemPrompt)
+        }
+      },
+    )
   }
 }
