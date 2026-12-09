@@ -59,7 +59,7 @@ class MobileActionsTask @Inject constructor() : CustomTask {
       icon = Icons.Outlined.Functions,
       agentNameRes = R.string.chat_agent_agent_name,
       models = mutableListOf(),
-      experimental = true,
+      experimental = false,
     )
 
   override fun initializeModelFn(

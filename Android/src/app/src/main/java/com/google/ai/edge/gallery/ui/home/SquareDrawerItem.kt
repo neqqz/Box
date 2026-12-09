@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -65,8 +66,8 @@ fun SquareDrawerItem(
         )
   ) {
     Column(
-      verticalArrangement = Arrangement.SpaceBetween,
-      horizontalAlignment = Alignment.Start,
+      verticalArrangement = if (icon != null) Arrangement.SpaceBetween else Arrangement.Center,
+      horizontalAlignment = if (icon != null) Alignment.Start else Alignment.CenterHorizontally,
       modifier = Modifier.padding(18.dp).fillMaxSize(),
     ) {
       if (icon != null) {
@@ -93,16 +94,22 @@ fun SquareDrawerItem(
               ),
         )
       }
-      Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (icon != null) Alignment.Start else Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
         Text(
           label,
           color = MaterialTheme.colorScheme.onSurface,
           style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+          textAlign = if (icon != null) TextAlign.Start else TextAlign.Center,
         )
         Text(
           description,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           style = MaterialTheme.typography.bodySmall,
+          textAlign = if (icon != null) TextAlign.Start else TextAlign.Center,
           maxLines = 2,
           autoSize =
             TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = 1.sp),

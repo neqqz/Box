@@ -78,7 +78,7 @@ fun ModelPageAppBar(
   onResetSessionClicked: (Model) -> Unit = {},
   canShowResetSessionButton: Boolean = false,
   hideModelSelector: Boolean = false,
-  useThemeColor: Boolean = false,
+  useThemeColor: Boolean = true,
   onConfigChanged: (oldConfigValues: Map<String, Any>, newConfigValues: Map<String, Any>) -> Unit =
     { _, _ ->
     },

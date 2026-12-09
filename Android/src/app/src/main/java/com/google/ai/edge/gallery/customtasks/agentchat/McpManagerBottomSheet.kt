@@ -119,14 +119,14 @@ fun McpManagerBottomSheet(
           if (trimmedUrl.isNotEmpty()) {
             val trimmedAuth = bearerToken.trim()
             if (trimmedAuth.isNotEmpty()) {
-              mcpManagerViewModel.addMcpServer(
+              mcpManagerViewModel.addServer(
                 url = trimmedUrl,
                 authCase = McpAuth.AuthMethodCase.REQUEST_HEADER,
                 headerName = "Authorization",
                 headerValue = trimmedAuth,
               )
             } else {
-              mcpManagerViewModel.addMcpServer(url = trimmedUrl)
+              mcpManagerViewModel.addServer(url = trimmedUrl)
             }
             serverUrl = ""
             bearerToken = ""

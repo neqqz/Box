@@ -72,6 +72,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FlipCameraAndroid
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
@@ -175,7 +176,7 @@ fun MessageInputText(
   onSetAudioRecorderVisible: (visible: Boolean) -> Unit = {},
   onAmplitudeChanged: (Int) -> Unit,
   onSkillsClicked: () -> Unit = {},
-  onMcpClicked: () -> Unit = {},
+  onMcpClicked: (() -> Unit)? = null,
   onMcpClicked: (() -> Unit)? = null,
   onPickedImagesChanged: (List<Bitmap>) -> Unit = {},
   onPickedAudioClipsChanged: (List<AudioClip>) -> Unit = {},
@@ -645,9 +646,15 @@ fun MessageInputText(
                         Text(stringResource(R.string.skills))
                       }
                       OutlinedButton(
-                        onClick = onMcpClicked,
+                        onClick = { onMcpClicked?.invoke() },
                         enabled = !inProgress && !isResettingSession && !modelInitializing,
                       ) {
+                        Icon(
+                          Icons.Rounded.Extension,
+                          contentDescription = null,
+                          modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text("MCP")
                       }
                     }

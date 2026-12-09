@@ -262,7 +262,7 @@ fun SettingsDialog(
 
         Column(
           modifier = Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
+          verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
           val context = LocalContext.current
           var expandAppearance by remember { mutableStateOf(false) }
@@ -602,7 +602,7 @@ fun SettingsDialog(
           }
 
           SettingsAccordionSection(
-            title = "Chat & Voice",
+            title = "Chat",
             expanded = expandChat,
             onToggle = { expandChat = !expandChat },
           ) {
@@ -1029,21 +1029,23 @@ private fun SettingsAccordionSection(
         .fillMaxWidth()
         .clip(RoundedCornerShape(12.dp))
         .clickable { onToggle() }
-        .padding(vertical = 10.dp),
+        .padding(vertical = 14.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
         title,
+        color = MaterialTheme.colorScheme.onSurface,
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
       )
       Icon(
         if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
         contentDescription = if (expanded) "Collapse" else "Expand",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
     AnimatedVisibility(visible = expanded) {
-      Column(modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)) {
+      Column(modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)) {
         content()
       }
     }
@@ -1064,10 +1066,18 @@ private fun PrefSwitchRow(
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Column(modifier = Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.bodySmall)
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text(
+        title,
+        color = MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.bodyMedium,
+      )
       Text(
         description,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+      )
+    }
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
