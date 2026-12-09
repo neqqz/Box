@@ -1087,10 +1087,6 @@ private fun PrefSwitchRow(
         style = MaterialTheme.typography.bodySmall,
       )
     }
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
     androidx.compose.material3.Switch(
       checked = checked,
       onCheckedChange = {
