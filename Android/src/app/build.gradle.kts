@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   // Note: set apply to true to enable google-services (requires google-services.json).
@@ -57,12 +59,38 @@ android {
     }
   }
 
+  val releaseKeystoreFile = file("release.keystore")
+  val localProps = Properties().apply {
+    val lpFile = rootProject.file("local.properties")
+    if (lpFile.exists()) {
+      lpFile.inputStream().use { load(it) }
+    }
+  }
+  val hasReleaseSigning =
+    releaseKeystoreFile.exists() &&
+      localProps.getProperty("KEYSTORE_PASS") != null &&
+      localProps.getProperty("ALIAS_NAME") != null &&
+      localProps.getProperty("ALIAS_PASS") != null
+
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = releaseKeystoreFile
+        storePassword = localProps.getProperty("KEYSTORE_PASS")
+        keyAlias = localProps.getProperty("ALIAS_NAME")
+        keyPassword = localProps.getProperty("ALIAS_PASS")
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig =
+        if (hasReleaseSigning) signingConfigs.getByName("release")
+        else signingConfigs.getByName("debug")
     }
   }
   compileOptions {
@@ -167,7 +195,9 @@ dependencies {
 
 protobuf {
   protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
-  generateProtoTasks { all().forEach { it.plugins { create("java") { option("lite") } } } }
+  generateProtoTasks { all().forEach { it.import java.util.Properties
+
+plugins { create("java") { option("lite") } } } }
 }
 
 // OSS Licenses plugin uses groovy.util.XmlSlurper which was moved to groovy-xml in Groovy 4.x
