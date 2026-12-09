@@ -56,10 +56,37 @@ object WebSearchHelper {
         .getOrDefault(emptyList())
       if (htmlResults.isNotEmpty()) return@withContext htmlResults
 
-      runCatching { searchDuckDuckGoInstant(trimmed, maxResults) }
+      val instantResults = runCatching { searchDuckDuckGoInstant(trimmed, maxResults) }
         .onFailure { Log.w(TAG, "DuckDuckGo Instant Answer failed: ${it.message}") }
         .getOrDefault(emptyList())
+      if (instantResults.isNotEmpty()) return@withContext instantResults
+
+      runCatching { searchWikipedia(trimmed, maxResults) }
+        .onFailure { Log.w(TAG, "Wikipedia search failed: ${it.message}") }
+        .getOrDefault(emptyList())
     }
+
+  private fun searchWikipedia(query: String, maxResults: Int): List<SearchResult> {
+    val encoded = URLEncoder.encode(query, "UTF-8")
+    val hasCyrillic = query.any { it in '\u0400'..'\u04FF' }
+    val lang = if (hasCyrillic) "ru" else "en"
+    val body = httpGet(
+      "https://$lang.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&srlimit=$maxResults&format=json&utf8=1"
+    )
+    if (body.isBlank()) return emptyList()
+    val searchArr = JSONObject(body).optJSONObject("query")?.optJSONArray("search") ?: return emptyList()
+    val results = mutableListOf<SearchResult>()
+    for (i in 0 until searchArr.length()) {
+      val item = searchArr.optJSONObject(i) ?: continue
+      val title = item.optString("title", "").trim()
+      val snippet = stripHtml(item.optString("snippet", ""))
+      if (title.isNotEmpty()) {
+        val url = "https://$lang.wikipedia.org/wiki/${URLEncoder.encode(title.replace(' ', '_'), "UTF-8")}"
+        results.add(SearchResult(title = title, snippet = snippet, url = url))
+      }
+    }
+    return results
+  }
 
   fun formatPromptWithSearchResults(query: String, results: List<SearchResult>): String {
     if (results.isEmpty()) return query

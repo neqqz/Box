@@ -37,6 +37,9 @@ class LlamaCppEngine {
     @Volatile
     private var loadJob: Job? = null
 
+    @Volatile
+    private var resetJob: Job? = null
+
     val isModelLoaded = AtomicBoolean(false)
 
     @Volatile
@@ -125,7 +128,7 @@ class LlamaCppEngine {
             generationJob?.cancel()
             isGenerating = false
 
-            CoroutineScope(Dispatchers.Default).launch {
+            resetJob = CoroutineScope(Dispatchers.Default).launch {
                 try {
                     if (instance.isLoaded()) {
                         instance.resetConversation()
@@ -167,6 +170,7 @@ class LlamaCppEngine {
 
             generationJob = CoroutineScope(Dispatchers.Default).launch {
                 try {
+                    resetJob?.join()
                     isGenerating = true
                     lastTokensPerSecond = -1f
                     var fullResponse = ""

@@ -19,7 +19,10 @@ package com.google.ai.edge.gallery.ui.common.chat
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.hardware.Sensor
@@ -260,6 +263,18 @@ fun MessageInputText(
       if (permissionGranted) {
         showAddContentMenu = false
         showCameraCaptureBottomSheet = true
+      }
+    }
+
+  val speechInputLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      if (result.resultCode == Activity.RESULT_OK) {
+        val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+        val spoken = matches?.firstOrNull()?.trim().orEmpty()
+        if (spoken.isNotEmpty()) {
+          val updated = if (curMessage.isBlank()) spoken else "${curMessage.trimEnd()} $spoken"
+          onValueChanged(updated)
+        }
       }
     }
 
@@ -662,21 +677,29 @@ fun MessageInputText(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                  // Mic (voice input / audio clip).
+                  // Mic (voice input / dictation).
                   IconButton(
                     enabled = !inProgress && !isResettingSession,
                     onClick = {
-                      when (PackageManager.PERMISSION_GRANTED) {
-                        ContextCompat.checkSelfPermission(
-                          context,
-                          Manifest.permission.RECORD_AUDIO,
-                        ) -> {
-                          handleClickRecordAudioClip()
-                        }
-                        else -> {
-                          recordAudioClipsPermissionLauncher.launch(
-                            Manifest.permission.RECORD_AUDIO
-                          )
+                      val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(
+                          RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                          RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                        )
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak now")
+                      }
+                      if (intent.resolveActivity(context.packageManager) != null) {
+                        speechInputLauncher.launch(intent)
+                      } else {
+                        when (PackageManager.PERMISSION_GRANTED) {
+                          ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO,
+                          ) -> handleClickRecordAudioClip()
+                          else ->
+                            recordAudioClipsPermissionLauncher.launch(
+                              Manifest.permission.RECORD_AUDIO
+                            )
                         }
                       }
                     },

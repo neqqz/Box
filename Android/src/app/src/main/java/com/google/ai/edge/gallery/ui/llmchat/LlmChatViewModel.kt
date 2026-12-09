@@ -401,7 +401,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
 
         val effectiveInput =
           if (WebSearchHelper.isEnabled.value && input.isNotBlank() && !OfflineMode.isEnabled.value) {
-            val results = WebSearchHelper.search(input)
+            val results = runCatching { WebSearchHelper.search(input) }.getOrDefault(emptyList())
             WebSearchHelper.formatPromptWithSearchResults(input, results)
           } else {
             input

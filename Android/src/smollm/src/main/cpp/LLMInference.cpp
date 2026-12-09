@@ -314,8 +314,28 @@ LLMInference::completionLoop() {
             throw std::runtime_error("context size reached");
         }
 
-        if (llama_decode(_ctx, *_batch) < 0) {
-            throw std::runtime_error("llama_decode() failed");
+        const int32_t maxBatch = std::max<int32_t>(1, static_cast<int32_t>(llama_n_batch(_ctx)));
+        if (_batch->n_tokens > maxBatch) {
+            // Chunk large prompts (e.g., web search or long history) to fit n_batch
+            const int32_t totalTokens = _batch->n_tokens;
+            const llama_token *tokens = _batch->token;
+            for (int32_t offset = 0; offset < totalTokens; offset += maxBatch) {
+                int32_t chunkLen = std::min<int32_t>(maxBatch, totalTokens - offset);
+                llama_batch chunkBatch = llama_batch_init(chunkLen, 0, 1);
+                for (int32_t i = 0; i < chunkLen; ++i) {
+                    bool needLogits = (offset + i == totalTokens - 1);
+                    common_batch_add(chunkBatch, tokens[offset + i], _nCtxUsed + offset + i, { 0 }, needLogits);
+                }
+                int rc = llama_decode(_ctx, chunkBatch);
+                llama_batch_free(chunkBatch);
+                if (rc < 0) {
+                    throw std::runtime_error("llama_decode() failed");
+                }
+            }
+        } else {
+            if (llama_decode(_ctx, *_batch) < 0) {
+                throw std::runtime_error("llama_decode() failed");
+            }
         }
 
         llama_token id_tgt = llama_sampler_sample(_sampler, _ctx, -1);

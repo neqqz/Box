@@ -204,8 +204,16 @@ fun ChatPanel(
     }
     instance
   }
-  DisposableEffect(tts) {
+  DisposableEffect(tts, chatPrefs) {
+    val listener =
+      android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == "voice_reply_enabled" && !prefs.getBoolean("voice_reply_enabled", false)) {
+          tts?.stop()
+        }
+      }
+    chatPrefs.registerOnSharedPreferenceChangeListener(listener)
     onDispose {
+      chatPrefs.unregisterOnSharedPreferenceChangeListener(listener)
       tts?.stop()
       tts?.shutdown()
     }
