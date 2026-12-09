@@ -257,6 +257,7 @@ fun ModelPageAppBar(
       title = "Configurations",
       configs = modelConfigs,
       initialValues = model.configValues,
+      modelName = model.name,
       onDismissed = { showConfigDialog = false },
       onOk = { curConfigValues, oldSystemPrompt, newSystemPrompt ->
         // Hide config dialog.

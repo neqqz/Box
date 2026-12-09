@@ -105,9 +105,11 @@ import com.google.ai.edge.gallery.data.BottomSheetSelectorItem
 import com.google.ai.edge.gallery.data.Config
 import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.LabelConfig
+import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.NumberSliderConfig
 import com.google.ai.edge.gallery.data.SegmentedButtonConfig
 import com.google.ai.edge.gallery.data.ValueType
+import com.google.ai.edge.gallery.data.convertValueToTargetType
 import com.google.ai.edge.gallery.ui.theme.labelSmallNarrow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -138,6 +140,7 @@ fun ConfigDialog(
   showSystemPromptEditorTab: Boolean = false,
   defaultSystemPrompt: String = "",
   curSystemPrompt: String = "",
+  modelName: String? = null,
 ) {
   val values: SnapshotStateMap<String, Any> = remember {
     mutableStateMapOf<String, Any>().apply { putAll(initialValues) }
@@ -328,24 +331,37 @@ fun ConfigDialog(
             }
           }
 
+          val dialogContext = LocalContext.current
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = if (modelName != null) Arrangement.SpaceBetween else Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            // Cancel button.
-            if (showCancel) {
-              TextButton(onClick = { onDismissed() }) { Text("Cancel") }
-            }
-
-            // Ok button
-            Button(
-              onClick = {
-                Log.d(TAG, "Values from dialog: $values")
-                onOk(values.toMap(), savedSystemPrompt, systemPrompt)
+            if (modelName != null) {
+              TextButton(
+                onClick = {
+                  saveModelDefaults(dialogContext, modelName, values.toMap())
+                  onOk(values.toMap(), savedSystemPrompt, systemPrompt)
+                }
+              ) {
+                Text("Save default")
               }
-            ) {
-              Text(okBtnLabel)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              // Cancel button.
+              if (showCancel) {
+                TextButton(onClick = { onDismissed() }) { Text("Cancel") }
+              }
+
+              // Ok button
+              Button(
+                onClick = {
+                  Log.d(TAG, "Values from dialog: $values")
+                  onOk(values.toMap(), savedSystemPrompt, systemPrompt)
+                }
+              ) {
+                Text(okBtnLabel)
+              }
             }
           }
         }
@@ -784,4 +800,34 @@ private fun saveSavedSystemPrompts(context: Context, prompts: List<SavedSystemPr
     .edit()
     .putString("saved_system_prompts", arr.toString())
     .apply()
+}
+
+fun saveModelDefaults(context: Context, modelName: String, values: Map<String, Any>) {
+  val obj = org.json.JSONObject()
+  for ((k, v) in values) {
+    obj.put(k, v)
+  }
+  context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+    .edit()
+    .putString("model_defaults_$modelName", obj.toString())
+    .apply()
+}
+
+fun applySavedModelDefaults(context: Context, model: Model) {
+  val raw = context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+    .getString("model_defaults_${model.name}", null) ?: return
+  try {
+    val obj = org.json.JSONObject(raw)
+    val updated = model.configValues.toMutableMap()
+    for (config in model.configs) {
+      val key = config.key.label
+      if (obj.has(key)) {
+        val rawVal = obj.get(key)
+        updated[key] = convertValueToTargetType(value = rawVal, valueType = config.valueType)
+      }
+    }
+    model.configValues = updated
+  } catch (e: Exception) {
+    Log.w(TAG, "Failed to apply saved defaults for ${model.name}", e)
+  }
 }
