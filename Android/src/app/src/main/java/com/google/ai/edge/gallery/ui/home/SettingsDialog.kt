@@ -16,20 +16,29 @@
 
 package com.google.ai.edge.gallery.ui.home
 
+import android.app.LocaleManager
 import android.app.UiModeManager
 import android.content.Context
+import android.os.Build
+import android.os.LocaleList
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,29 +48,42 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -76,6 +98,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.FragmentActivity
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.ai.edge.gallery.BuildConfig
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.proto.Theme
@@ -89,8 +112,9 @@ import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.AppFont
 import com.google.ai.edge.gallery.ui.theme.CatppuccinAccent
 import com.google.ai.edge.gallery.ui.theme.CatppuccinFlavor
-import com.google.ai.edge.gallery.ui.theme.CustomTheme
+import com.google.ai.edge.gallery.ui.theme.CustomThemeType
 import com.google.ai.edge.gallery.ui.theme.DraculaAccent
+import com.google.ai.edge.gallery.ui.theme.PressStart2PFontFamily
 import com.google.ai.edge.gallery.ui.theme.PtyxisExtendedPalette
 import com.google.ai.edge.gallery.ui.theme.PtyxisPalette
 import com.google.ai.edge.gallery.ui.theme.ThemeSettings
@@ -100,10 +124,85 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private val THEME_OPTIONS = listOf(Theme.THEME_AUTO, Theme.THEME_LIGHT, Theme.THEME_DARK)
 
-@OptIn(ExperimentalMaterial3Api::class)
+// Language options matching APK: 7 locales + system default
+private data class AppLanguage(val tag: String, val displayName: String)
+
+private val APP_LANGUAGES = listOf(
+  AppLanguage("", "System default"),
+  AppLanguage("en", "English"),
+  AppLanguage("fr", "Français"),
+  AppLanguage("pt", "Português"),
+  AppLanguage("pt-BR", "Português (Brasil)"),
+  AppLanguage("de", "Deutsch"),
+  AppLanguage("zh-CN", "中文 (简体)"),
+)
+
+// GGUF engine setting keys and labels (matching Box v3.5.7 LlamaCppModelHelper)
+private data class GgufSetting(
+  val key: String,
+  val label: String,
+  val description: String,
+  val type: GgufSettingType,
+  val options: List<Pair<String, Int>>? = null,
+  val defaultInt: Int = 0,
+  val defaultBool: Boolean = false,
+)
+
+private enum class GgufSettingType { INT_DROPDOWN, SWITCH }
+
+private val GGUF_SETTINGS = listOf(
+  GgufSetting(
+    key = "llama_context_size",
+    label = "Context size",
+    description = "Tokens of conversation kept in memory. Auto caps by model and device RAM.",
+    type = GgufSettingType.INT_DROPDOWN,
+    options = listOf("Auto" to 0, "2048" to 2048, "4096" to 4096, "8192" to 8192, "16384" to 16384, "32768" to 32768),
+    defaultInt = 0,
+  ),
+  GgufSetting(
+    key = "llama_num_threads",
+    label = "CPU threads",
+    description = "Threads used while generating. Auto uses performance cores only.",
+    type = GgufSettingType.INT_DROPDOWN,
+    options = listOf("Auto" to 0, "2" to 2, "4" to 4, "6" to 6, "8" to 8),
+    defaultInt = 0,
+  ),
+  GgufSetting(
+    key = "llama_gpu_layers",
+    label = "GPU layers",
+    description = "Model layers offloaded to GPU when accelerator is GPU. Lower if a model fails on GPU.",
+    type = GgufSettingType.INT_DROPDOWN,
+    options = listOf("All" to 99, "64" to 64, "48" to 48, "32" to 32, "24" to 24, "16" to 16, "8" to 8, "0 (CPU only)" to 0),
+    defaultInt = 99,
+  ),
+  GgufSetting(
+    key = "llama_use_mmap",
+    label = "Memory-map model file (mmap)",
+    description = "Off (default): read fully into RAM at load for faster first response. On: stream from storage.",
+    type = GgufSettingType.SWITCH,
+    defaultBool = false,
+  ),
+  GgufSetting(
+    key = "llama_use_mlock",
+    label = "Lock model in memory (mlock)",
+    description = "Prevent model weights from being swapped out. Reserves RAM while loaded.",
+    type = GgufSettingType.SWITCH,
+    defaultBool = false,
+  ),
+  GgufSetting(
+    key = "llama_kv_cache_q8",
+    label = "Q8 KV cache",
+    description = "Halves the memory used by long conversations. Turn off if a model fails to load.",
+    type = GgufSettingType.SWITCH,
+    defaultBool = false,
+  ),
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsDialog(
   curThemeOverride: Theme,
@@ -122,17 +221,23 @@ fun SettingsDialog(
   val focusRequester = remember { FocusRequester() }
   val interactionSource = remember { MutableInteractionSource() }
   var showTos by remember { mutableStateOf(false) }
+  var showLicenses by remember { mutableStateOf(false) }
 
-  Dialog(onDismissRequest = onDismissed) {
+  Dialog(
+    onDismissRequest = onDismissed,
+    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+  ) {
     val focusManager = LocalFocusManager.current
     Card(
       modifier =
-        Modifier.fillMaxWidth().clickable(
-          interactionSource = interactionSource,
-          indication = null, // Disable the ripple effect
-        ) {
-          focusManager.clearFocus()
-        },
+        Modifier.fillMaxWidth(0.92f)
+          .fillMaxHeight(0.9f)
+          .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+          ) {
+            focusManager.clearFocus()
+          },
       shape = RoundedCornerShape(16.dp),
     ) {
       Column(
@@ -143,10 +248,9 @@ fun SettingsDialog(
         Column {
           Text(
             "Settings",
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = PressStart2PFontFamily),
             modifier = Modifier.padding(bottom = 8.dp),
           )
-          // Subtitle.
           Text(
             "App version: ${BuildConfig.VERSION_NAME}",
             style = labelSmallNarrow,
@@ -157,310 +261,337 @@ fun SettingsDialog(
 
         Column(
           modifier = Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false),
-          verticalArrangement = Arrangement.spacedBy(16.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           val context = LocalContext.current
-          // Theme switcher.
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Theme",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            MultiChoiceSegmentedButtonRow {
-              THEME_OPTIONS.forEachIndexed { index, theme ->
-                SegmentedButton(
-                  shape =
-                    SegmentedButtonDefaults.itemShape(index = index, count = THEME_OPTIONS.size),
-                  onCheckedChange = {
-                    selectedTheme = theme
+          var expandAppearance by remember { mutableStateOf(false) }
+          var expandSecurity by remember { mutableStateOf(false) }
+          var expandNetwork by remember { mutableStateOf(false) }
+          var expandChat by remember { mutableStateOf(false) }
+          var expandDownloads by remember { mutableStateOf(false) }
+          var expandGguf by remember { mutableStateOf(false) }
+          var expandBoxAssist by remember { mutableStateOf(false) }
+          var expandAbout by remember { mutableStateOf(false) }
 
-                    // Update theme settings.
-                    // This will update app's theme.
-                    ThemeSettings.themeOverride.value = theme
+          SettingsAccordionSection(
+            title = "Appearance",
+            expanded = expandAppearance,
+            onToggle = { expandAppearance = !expandAppearance },
+          ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+              // ---- Color Theme Picker ----
+              CustomThemeSection(context)
 
-                    // Save to data store.
-                    modelManagerViewModel.saveThemeOverride(theme)
-
-                    // Update ui mode.
-                    //
-                    // This is necessary to make other Activities launched from MainActivity to have
-                    // the correct theme.
-                    val uiModeManager =
-                      context.applicationContext.getSystemService(Context.UI_MODE_SERVICE)
-                        as UiModeManager
-                    if (theme == Theme.THEME_AUTO) {
-                      uiModeManager.setApplicationNightMode(UiModeManager.MODE_NIGHT_AUTO)
-                    } else if (theme == Theme.THEME_LIGHT) {
-                      uiModeManager.setApplicationNightMode(UiModeManager.MODE_NIGHT_NO)
-                    } else {
-                      uiModeManager.setApplicationNightMode(UiModeManager.MODE_NIGHT_YES)
-                    }
-                  },
-                  checked = theme == selectedTheme,
-                  label = { Text(themeLabel(theme)) },
+              // ---- Light / dark mode switcher (Auto / Light / Dark) ----
+              Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(
+                  "Light / dark mode",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                 )
+                MultiChoiceSegmentedButtonRow {
+                  THEME_OPTIONS.forEachIndexed { index, theme ->
+                    SegmentedButton(
+                      shape =
+                        SegmentedButtonDefaults.itemShape(index = index, count = THEME_OPTIONS.size),
+                      onCheckedChange = {
+                        selectedTheme = theme
+                        ThemeSettings.themeOverride.value = theme
+                        modelManagerViewModel.saveThemeOverride(theme)
+                        val uiModeManager =
+                          context.applicationContext.getSystemService(Context.UI_MODE_SERVICE)
+                            as UiModeManager
+                        if (theme == Theme.THEME_AUTO) {
+                          uiModeManager.setApplicationNightMode(UiModeManager.MODE_NIGHT_AUTO)
+                        } else if (theme == Theme.THEME_LIGHT) {
+                          uiModeManager.setApplicationNightMode(UiModeManager.MODE_NIGHT_NO)
+                        } else {
+                          uiModeManager.setApplicationNightMode(UiModeManager.MODE_NIGHT_YES)
+                        }
+                      },
+                      checked = theme == selectedTheme,
+                      label = { Text(themeLabel(theme)) },
+                    )
+                  }
+                }
               }
+
+              // ---- App Font Picker ----
+              AppFontPickerSection(context)
+
+              // ---- Language Switcher ----
+              LanguageSwitcherSection(context)
+
+              // ---- Per-area Font Pickers & Text Size ----
+              AreaFontPickersSection(context)
             }
           }
 
-          // Custom theme palette & font settings.
-          Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+          SettingsAccordionSection(
+            title = "Privacy & Security",
+            expanded = expandSecurity,
+            onToggle = { expandSecurity = !expandSecurity },
           ) {
-            Text(
-              "Palette",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            val customTheme by ThemeSettings.customTheme
-            val prefs = remember { context.getSharedPreferences("box_settings", Context.MODE_PRIVATE) }
-            androidx.compose.foundation.layout.FlowRow(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              listOf(
-                CustomTheme.SYSTEM to "System",
-                CustomTheme.LIGHT to "Light",
-                CustomTheme.CATPPUCCIN to "Catppuccin",
-                CustomTheme.DRACULA to "Dracula",
-                CustomTheme.PTYXIS to "Ptyxis",
-                CustomTheme.PTYXIS_EXTENDED to "Ptyxis+",
-              ).forEach { (themeOpt, label) ->
-                androidx.compose.material3.FilterChip(
-                  selected = customTheme == themeOpt,
-                  onClick = {
-                    ThemeSettings.customTheme.value = themeOpt
-                    prefs.edit().putString("custom_theme", themeOpt.key).apply()
-                  },
-                  label = { Text(label, style = labelSmallNarrow) },
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+              // ---- Biometric lock toggle ----
+              val dbEncEnabled by BiometricEncryptionManager.isEnabledFlow.collectAsState()
+              Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(
+                  "Biometric lock",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                 )
-              }
-            }
-            when (customTheme) {
-              CustomTheme.CATPPUCCIN -> {
-                val flavor by ThemeSettings.catppuccinFlavor
-                val accent by ThemeSettings.catppuccinAccent
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  CatppuccinFlavor.entries.forEach { f ->
-                    androidx.compose.material3.FilterChip(
-                      selected = flavor == f,
-                      onClick = {
-                        ThemeSettings.catppuccinFlavor.value = f
-                        prefs.edit().putString("catppuccin_flavor", f.key).apply()
-                      },
-                      label = { Text(f.displayName, style = labelSmallNarrow) },
-                    )
-                  }
+                Text(
+                  if (dbEncEnabled) "Covered by database encryption — disable that first to use this."
+                  else "Require biometric authentication to access the app.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val biometricLockEnabled = remember {
+                  mutableStateOf(com.google.ai.edge.gallery.security.AppLockManager.isBiometricLockEnabled())
                 }
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  CatppuccinAccent.entries.forEach { a ->
-                    androidx.compose.material3.FilterChip(
-                      selected = accent == a,
-                      onClick = {
-                        ThemeSettings.catppuccinAccent.value = a
-                        prefs.edit().putString("catppuccin_accent", a.key).apply()
-                      },
-                      label = { Text(a.displayName, style = labelSmallNarrow) },
-                    )
-                  }
-                }
-              }
-              CustomTheme.DRACULA -> {
-                val accent by ThemeSettings.draculaAccent
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  DraculaAccent.entries.forEach { a ->
-                    androidx.compose.material3.FilterChip(
-                      selected = accent == a,
-                      onClick = {
-                        ThemeSettings.draculaAccent.value = a
-                        prefs.edit().putString("dracula_accent", a.key).apply()
-                      },
-                      label = { Text(a.displayName, style = labelSmallNarrow) },
-                    )
-                  }
-                }
-              }
-              CustomTheme.PTYXIS -> {
-                val palette by ThemeSettings.ptyxisPalette
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  PtyxisPalette.entries.forEach { p ->
-                    androidx.compose.material3.FilterChip(
-                      selected = palette == p,
-                      onClick = {
-                        ThemeSettings.ptyxisPalette.value = p
-                        prefs.edit().putString("ptyxis_palette", p.key).apply()
-                      },
-                      label = { Text(p.displayName, style = labelSmallNarrow) },
-                    )
-                  }
-                }
-              }
-              CustomTheme.PTYXIS_EXTENDED -> {
-                val palette by ThemeSettings.ptyxisExtendedPalette
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  PtyxisExtendedPalette.entries.forEach { p ->
-                    androidx.compose.material3.FilterChip(
-                      selected = palette == p,
-                      onClick = {
-                        ThemeSettings.ptyxisExtendedPalette.value = p
-                        prefs.edit().putString("ptyxis_palette_extended", p.key).apply()
-                      },
-                      label = { Text(p.displayName, style = labelSmallNarrow) },
-                    )
-                  }
-                }
-              }
-              else -> {}
-            }
-            val fontScale by ThemeSettings.fontScale
-            Text(
-              "Font scale: ${"%.2f".format(fontScale)}×",
-              style = labelSmallNarrow,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            androidx.compose.material3.Slider(
-              value = fontScale,
-              onValueChange = {
-                ThemeSettings.fontScale.floatValue = it
-                prefs.edit().putFloat("font_scale", it).apply()
-              },
-              valueRange = 0.8f..1.4f,
-            )
-            val monochrome by ThemeSettings.monochromeAccents
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text("Monochrome accents", style = MaterialTheme.typography.bodySmall)
-              androidx.compose.material3.Switch(
-                checked = monochrome,
-                onCheckedChange = {
-                  ThemeSettings.monochromeAccents.value = it
-                  prefs.edit().putBoolean("monochrome_accents", it).apply()
-                },
-              )
-            }
-            val appFont by ThemeSettings.appFont
-            var fontMenuExpanded by remember { mutableStateOf(false) }
-            Box {
-              OutlinedButton(onClick = { fontMenuExpanded = true }) {
-                Text("Font: ${appFont.displayName}")
-              }
-              androidx.compose.material3.DropdownMenu(
-                expanded = fontMenuExpanded,
-                onDismissRequest = { fontMenuExpanded = false },
-              ) {
-                AppFont.entries.forEach { font ->
-                  androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(font.displayName) },
-                    onClick = {
-                      ThemeSettings.appFont.value = font
-                      prefs.edit().putString("app_font", font.key).apply()
-                      fontMenuExpanded = false
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    if (biometricLockEnabled.value) "Enabled" else "Disabled",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (dbEncEnabled) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                    else MaterialTheme.colorScheme.onSurface,
+                  )
+                  androidx.compose.material3.Switch(
+                    checked = biometricLockEnabled.value,
+                    enabled = !dbEncEnabled,
+                    onCheckedChange = {
+                      com.google.ai.edge.gallery.security.AppLockManager.setBiometricLockEnabled(context, it)
+                      biometricLockEnabled.value = it
                     },
                   )
                 }
               }
+
+              // ---- Allow screenshots toggle ----
+              Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(
+                  "Allow screenshots",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                )
+                Text(
+                  "Allow the app to appear in screenshots and screen recordings. Off by default for privacy.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val screenshotsEnabled = remember {
+                  mutableStateOf(com.google.ai.edge.gallery.security.AppLockManager.isScreenshotsEnabled())
+                }
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    if (screenshotsEnabled.value) "Enabled" else "Disabled",
+                    style = MaterialTheme.typography.bodyMedium,
+                  )
+                  androidx.compose.material3.Switch(
+                    checked = screenshotsEnabled.value,
+                    onCheckedChange = {
+                      com.google.ai.edge.gallery.security.AppLockManager.setScreenshotsEnabled(context, it)
+                      screenshotsEnabled.value = it
+                    },
+                  )
+                }
+              }
+
+              // ---- Biometric database encryption toggle ----
+              BiometricEncryptionSection(context)
+
+              // ---- Privacy notice ----
+              Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(
+                  "Privacy",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                )
+                Text(
+                  "Box is a privacy-focused fork of Google AI Edge Gallery. " +
+                    "Chat history is encrypted with SQLCipher. " +
+                    "Biometric authentication protects app access. " +
+                    "Not affiliated with Google.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
             }
           }
 
-          // HF Token management.
-          Column(
-            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+          SettingsAccordionSection(
+            title = "Network & Tools",
+            expanded = expandNetwork,
+            onToggle = { expandNetwork = !expandNetwork },
           ) {
-            Text(
-              "HuggingFace access token",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            // Show the start of the token.
-            val curHfToken = hfToken
-            if (curHfToken != null && curHfToken.accessToken.isNotEmpty()) {
-              Text(
-                curHfToken.accessToken.substring(0, min(16, curHfToken.accessToken.length)) + "...",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              Text(
-                "Expires at: ${dateFormatter.format(Instant.ofEpochMilli(curHfToken.expiresAtMs))}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            } else {
-              Text(
-                "Not available",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              Text(
-                "The token will be automatically retrieved when a gated model is downloaded",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              OutlinedButton(
-                onClick = {
-                  modelManagerViewModel.clearAccessToken()
-                  hfToken = null
-                },
-                enabled = curHfToken != null,
-              ) {
-                Text("Clear")
-              }
-              val handleSaveToken = {
-                modelManagerViewModel.saveAccessToken(
-                  accessToken = customHfToken,
-                  refreshToken = "",
-                  expiresAt = System.currentTimeMillis() + 1000L * 60 * 60 * 24 * 365 * 10,
+            val offlineEnabled = com.google.ai.edge.gallery.security.OfflineMode.isEnabled.collectAsState()
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+              // ---- Offline mode toggle ----
+              Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(
+                  "Offline mode",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                 )
-                hfToken = modelManagerViewModel.getTokenStatusAndData().data
-                focusManager.clearFocus()
-              }
-              BasicTextField(
-                value = customHfToken,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { handleSaveToken() }),
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .padding(top = 4.dp)
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { isFocused = it.isFocused },
-                onValueChange = { customHfToken = it },
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-              ) { innerTextField ->
-                Box(
-                  modifier =
-                    Modifier.border(
-                        width = if (isFocused) 2.dp else 1.dp,
-                        color =
-                          if (isFocused) MaterialTheme.colorScheme.primary
-                          else MaterialTheme.colorScheme.outline,
-                        shape = CircleShape,
-                      )
-                      .height(40.dp),
-                  contentAlignment = Alignment.CenterStart,
+                Text(
+                  "Block all network requests. Models must be pre-downloaded.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.padding(start = 16.dp).weight(1f)) {
-                      if (customHfToken.isEmpty()) {
-                        Text(
-                          "Enter token manually",
-                          color = MaterialTheme.colorScheme.onSurfaceVariant,
-                          style = MaterialTheme.typography.bodySmall,
-                        )
-                      }
-                      innerTextField()
-                    }
-                    if (customHfToken.isNotEmpty()) {
-                      IconButton(modifier = Modifier.offset(x = 1.dp), onClick = handleSaveToken) {
-                        Icon(
-                          Icons.Rounded.CheckCircle,
-                          contentDescription = stringResource(R.string.cd_done_icon),
-                        )
+                  Text(
+                    if (offlineEnabled.value) "Enabled" else "Disabled",
+                    style = MaterialTheme.typography.bodyMedium,
+                  )
+                  androidx.compose.material3.Switch(
+                    checked = offlineEnabled.value,
+                    onCheckedChange = {
+                      com.google.ai.edge.gallery.security.OfflineMode.setEnabled(context, it)
+                    },
+                  )
+                }
+              }
+
+              // ---- MCP (Model Context Protocol) toggle ----
+              Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(
+                  "MCP (Model Context Protocol)",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                )
+                Text(
+                  if (offlineEnabled.value) {
+                    "Disable Hard Offline Mode to enable MCP."
+                  } else {
+                    "Allow the model to call external tools from servers you configure. Network requests are made only to your configured servers."
+                  },
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val mcpEnabled by McpSettings.isEnabled.collectAsState()
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    if (mcpEnabled && !offlineEnabled.value) "Enabled" else "Disabled",
+                    style = MaterialTheme.typography.bodyMedium,
+                  )
+                  androidx.compose.material3.Switch(
+                    checked = mcpEnabled && !offlineEnabled.value,
+                    enabled = !offlineEnabled.value,
+                    onCheckedChange = { enabled ->
+                      McpSettings.setEnabled(context, enabled)
+                    },
+                  )
+                }
+              }
+
+              // ---- HF Token management ----
+              Column(
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Text(
+                  "HuggingFace access token",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                )
+                val curHfToken = hfToken
+                if (curHfToken != null && curHfToken.accessToken.isNotEmpty()) {
+                  Text(
+                    curHfToken.accessToken.substring(0, min(16, curHfToken.accessToken.length)) + "...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  Text(
+                    "Expires at: ${dateFormatter.format(Instant.ofEpochMilli(curHfToken.expiresAtMs))}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                } else {
+                  Text(
+                    "Not available",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  Text(
+                    "The token will be automatically retrieved when a gated model is downloaded",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                  OutlinedButton(
+                    onClick = {
+                      modelManagerViewModel.clearAccessToken()
+                      hfToken = null
+                    },
+                    enabled = curHfToken != null,
+                  ) {
+                    Text("Clear")
+                  }
+                  val handleSaveToken = {
+                    modelManagerViewModel.saveAccessToken(
+                      accessToken = customHfToken,
+                      refreshToken = "",
+                      expiresAt = System.currentTimeMillis() + 1000L * 60 * 60 * 24 * 365 * 10,
+                    )
+                    hfToken = modelManagerViewModel.getTokenStatusAndData().data
+                    focusManager.clearFocus()
+                  }
+                  BasicTextField(
+                    value = customHfToken,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { handleSaveToken() }),
+                    modifier =
+                      Modifier.fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { isFocused = it.isFocused },
+                    onValueChange = { customHfToken = it },
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                  ) { innerTextField ->
+                    Box(
+                      modifier =
+                        Modifier.border(
+                            width = if (isFocused) 2.dp else 1.dp,
+                            color =
+                              if (isFocused) MaterialTheme.colorScheme.primary
+                              else MaterialTheme.colorScheme.outline,
+                            shape = CircleShape,
+                          )
+                          .height(40.dp),
+                      contentAlignment = Alignment.CenterStart,
+                    ) {
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.padding(start = 16.dp).weight(1f)) {
+                          if (customHfToken.isEmpty()) {
+                            Text(
+                              "Enter token manually",
+                              color = MaterialTheme.colorScheme.onSurfaceVariant,
+                              style = MaterialTheme.typography.bodySmall,
+                            )
+                          }
+                          innerTextField()
+                        }
+                        if (customHfToken.isNotEmpty()) {
+                          IconButton(modifier = Modifier.offset(x = 1.dp), onClick = handleSaveToken) {
+                            Icon(
+                              Icons.Rounded.CheckCircle,
+                              contentDescription = stringResource(R.string.cd_done_icon),
+                            )
+                          }
+                        }
                       }
                     }
                   }
@@ -469,266 +600,95 @@ fun SettingsDialog(
             }
           }
 
-          // Box: Biometric lock toggle
-          val dbEncEnabled by BiometricEncryptionManager.isEnabledFlow.collectAsState()
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Biometric lock",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-              if (dbEncEnabled) "Covered by database encryption — disable that first to use this."
-              else "Require biometric authentication to access the app.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val biometricLockEnabled = remember { mutableStateOf(com.google.ai.edge.gallery.security.AppLockManager.isBiometricLockEnabled()) }
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                if (biometricLockEnabled.value) "Enabled" else "Disabled",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (dbEncEnabled) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                        else MaterialTheme.colorScheme.onSurface,
-              )
-              androidx.compose.material3.Switch(
-                checked = biometricLockEnabled.value,
-                enabled = !dbEncEnabled,
-                onCheckedChange = {
-                  com.google.ai.edge.gallery.security.AppLockManager.setBiometricLockEnabled(context, it)
-                  biometricLockEnabled.value = it
-                },
-              )
-            }
-          }
-
-          // Box: Allow screenshots toggle
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Allow screenshots",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-              "Allow the app to appear in screenshots and screen recordings. Off by default for privacy.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val screenshotsEnabled = remember {
-              mutableStateOf(com.google.ai.edge.gallery.security.AppLockManager.isScreenshotsEnabled())
-            }
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                if (screenshotsEnabled.value) "Enabled" else "Disabled",
-                style = MaterialTheme.typography.bodyMedium,
-              )
-              androidx.compose.material3.Switch(
-                checked = screenshotsEnabled.value,
-                onCheckedChange = {
-                  com.google.ai.edge.gallery.security.AppLockManager.setScreenshotsEnabled(context, it)
-                  screenshotsEnabled.value = it
-                },
-              )
-            }
-          }
-
-          // Box: Biometric database encryption toggle
-          BiometricEncryptionSection(context)
-
-          // Box: Offline mode toggle
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Offline mode",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-              "Block all network requests. Models must be pre-downloaded.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val offlineEnabled = com.google.ai.edge.gallery.security.OfflineMode.isEnabled.collectAsState()
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                if (offlineEnabled.value) "Enabled" else "Disabled",
-                style = MaterialTheme.typography.bodyMedium,
-              )
-              androidx.compose.material3.Switch(
-                checked = offlineEnabled.value,
-                onCheckedChange = {
-                  com.google.ai.edge.gallery.security.OfflineMode.setEnabled(context, it)
-                },
-              )
-            }
-          }
-
-          // Box: Privacy notice
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Privacy",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-              "Box is a privacy-focused fork of Google AI Edge Gallery. " +
-                "Chat history is encrypted with SQLCipher. " +
-                "Biometric authentication protects app access. " +
-                "Not affiliated with Google.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-
-          // Third party licenses.
-          var showOssLicensesDialog by remember { mutableStateOf(false) }
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Third-party libraries",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            OutlinedButton(
-              onClick = { showOssLicensesDialog = true }
-            ) {
-              Text("View licenses")
-            }
-          }
-          if (showOssLicensesDialog) {
-            OssLicensesDialog(onDismiss = { showOssLicensesDialog = false })
-          }
-
-          // MCP toggle
-          val mcpEnabled by McpSettings.isEnabled.collectAsState()
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+          SettingsAccordionSection(
+            title = "Chat & Voice",
+            expanded = expandChat,
+            onToggle = { expandChat = !expandChat },
           ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                "MCP (Model Context Protocol)",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-              )
-              Text(
-                "Allow connecting external MCP tool servers",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            androidx.compose.material3.Switch(
-              checked = mcpEnabled,
-              onCheckedChange = { McpSettings.setEnabled(context, it) },
-            )
+            ChatPrefsSection(context)
           }
 
-          // Chat & Voice behavior toggles (v3.5.8)
-          val chatPrefs = remember { context.getSharedPreferences("box_settings", Context.MODE_PRIVATE) }
-          var realTimeVoiceReply by remember {
-            mutableStateOf(chatPrefs.getBoolean("real_time_voice_reply", false))
+          SettingsAccordionSection(
+            title = "Downloads & Updates",
+            expanded = expandDownloads,
+            onToggle = { expandDownloads = !expandDownloads },
+          ) {
+            DownloadsUpdatesSection(context)
           }
-          var inAppTtsOnly by remember {
-            mutableStateOf(chatPrefs.getBoolean("in_app_tts_only", false))
+
+          SettingsAccordionSection(
+            title = "GGUF Models",
+            expanded = expandGguf,
+            onToggle = { expandGguf = !expandGguf },
+          ) {
+            GgufSettingsSection(context)
           }
-          var keepScreenOnInChat by remember {
-            mutableStateOf(chatPrefs.getBoolean("keep_screen_on_in_chat", true))
+
+          SettingsAccordionSection(
+            title = "Box Assist",
+            expanded = expandBoxAssist,
+            onToggle = { expandBoxAssist = !expandBoxAssist },
+          ) {
+            BoxAssistSettingsSection(context)
           }
-          listOf(
-            Triple(
-              "Real-time voice reply",
-              "Speak each sentence of the AI's reply as it is generated rather than waiting for the full response. Works best with shorter answers.",
-              realTimeVoiceReply to { v: Boolean ->
-                realTimeVoiceReply = v
-                chatPrefs.edit().putBoolean("real_time_voice_reply", v).apply()
-              },
-            ),
-            Triple(
-              "In-app TTS only",
-              "Never use the system TTS engine for voice replies. Prevents issues with third-party TTS apps (SherpaTTS, offline Translator). Requires a model loaded in the Voice tab.",
-              inAppTtsOnly to { v: Boolean ->
-                inAppTtsOnly = v
-                chatPrefs.edit().putBoolean("in_app_tts_only", v).apply()
-              },
-            ),
-            Triple(
-              "Keep screen on in chat",
-              "Prevent the screen from sleeping while AI Chat is open.",
-              keepScreenOnInChat to { v: Boolean ->
-                keepScreenOnInChat = v
-                chatPrefs.edit().putBoolean("keep_screen_on_in_chat", v).apply()
-              },
-            ),
-          ).forEach { (title, desc, statePair) ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium))
-                Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+          SettingsAccordionSection(
+            title = "About",
+            expanded = expandAbout,
+            onToggle = { expandAbout = !expandAbout },
+          ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(
+                  "Third-party libraries",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                )
+                OutlinedButton(onClick = { showLicenses = true }) {
+                  Text("View licenses")
+                }
               }
-              androidx.compose.material3.Switch(
-                checked = statePair.first,
-                onCheckedChange = statePair.second,
-              )
+              Column(
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Text(
+                  "Developed by Jegly",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  "Box fork version: ${BuildConfig.VERSION_NAME}",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ClickableLink(
+                  url = "https://github.com/jegly",
+                  linkText = "github.com/jegly",
+                  modifier = Modifier.padding(top = 2.dp),
+                )
+                ClickableLink(
+                  url = "https://www.jegly.xyz",
+                  linkText = "www.jegly.xyz",
+                  modifier = Modifier.padding(top = 2.dp),
+                )
+              }
+              Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(
+                  "Privacy & Legal",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                )
+                ClickableLink(
+                  url = "https://ai.google.dev/gemma/terms",
+                  linkText = stringResource(R.string.tos_dialog_title_gemma),
+                  modifier = Modifier.padding(top = 4.dp),
+                )
+                ClickableLink(
+                  url = "https://ai.google.dev/gemma/prohibited_use_policy",
+                  linkText = stringResource(R.string.settings_dialog_gemma_prohibited_use_policy),
+                  modifier = Modifier.padding(top = 8.dp),
+                )
+              }
             }
-          }
-
-          // About
-          Column(
-            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            Text(
-              "About",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-              "Developed by Jegly",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-              "Box version: v${BuildConfig.PUBLIC_VERSION} (${BuildConfig.BUILD_VARIANT})",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ClickableLink(
-              url = "https://github.com/jegly",
-              linkText = "github.com/jegly",
-              modifier = Modifier.padding(top = 2.dp),
-            )
-            ClickableLink(
-              url = "https://www.jegly.xyz",
-              linkText = "www.jegly.xyz",
-              modifier = Modifier.padding(top = 2.dp),
-            )
-          }
-
-          // Privacy & Legal
-          Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(
-              "Privacy & Legal",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            )
-            // Removed "View App Terms of Service" button
-            ClickableLink(
-              url = "https://ai.google.dev/gemma/terms",
-              linkText = stringResource(R.string.tos_dialog_title_gemma),
-              modifier = Modifier.padding(top = 4.dp),
-            )
-            ClickableLink(
-              url = "https://ai.google.dev/gemma/prohibited_use_policy",
-              linkText = stringResource(R.string.settings_dialog_gemma_prohibited_use_policy),
-              modifier = Modifier.padding(top = 8.dp),
-            )
           }
         }
 
@@ -737,7 +697,6 @@ fun SettingsDialog(
           modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
           horizontalArrangement = Arrangement.End,
         ) {
-          // Close button
           Button(onClick = { onDismissed() }) { Text("Close") }
         }
       }
@@ -747,12 +706,685 @@ fun SettingsDialog(
   if (showTos) {
     AppTosDialog(onTosAccepted = { showTos = false }, viewingMode = true)
   }
+
+  if (showLicenses) {
+    LicensesDialog(onDismiss = { showLicenses = false })
+  }
+}
+
+// ======== Custom Theme Picker ========
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomThemeSection(context: Context) {
+  val currentTheme by ThemeSettings.customTheme
+  val currentFlavor by ThemeSettings.catppuccinFlavor
+  val currentCatAccent by ThemeSettings.catppuccinAccent
+  val currentDracAccent by ThemeSettings.draculaAccent
+  val currentPtyxis by ThemeSettings.ptyxisPalette
+  val currentPtyxisExt by ThemeSettings.ptyxisPaletteExtended
+  val currentMono by ThemeSettings.monochromeAccents
+
+  Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+    Text(
+      "Color Theme",
+      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+    )
+    Text(
+      "System uses your wallpaper colors. Catppuccin and Dracula replace all surfaces and accents with their own palettes.",
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    // Theme type segmented buttons
+    SingleChoiceSegmentedButtonRow(
+      modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    ) {
+      val types = CustomThemeType.entries
+      types.forEachIndexed { index, type ->
+        SegmentedButton(
+          selected = currentTheme == type,
+          onClick = { ThemeSettings.setCustomTheme(context, type) },
+          shape = SegmentedButtonDefaults.itemShape(index = index, count = types.size),
+          icon = {},
+          label = {
+            Text(
+              type.label,
+              style = MaterialTheme.typography.labelSmall,
+              maxLines = 1,
+              softWrap = false,
+            )
+          },
+        )
+      }
+    }
+
+    // Catppuccin sub-pickers
+    AnimatedVisibility(visible = currentTheme == CustomThemeType.CATPPUCCIN) {
+      Column(
+        modifier = Modifier.padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text("Flavor", style = MaterialTheme.typography.labelMedium)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          CatppuccinFlavor.entries.forEach { flavor ->
+            FilterChip(
+              selected = currentFlavor == flavor,
+              onClick = { ThemeSettings.setCatppuccinFlavor(context, flavor) },
+              label = { Text(flavor.displayName, style = MaterialTheme.typography.labelSmall) },
+            )
+          }
+        }
+        Text("Accent", style = MaterialTheme.typography.labelMedium)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          CatppuccinAccent.entries.forEach { accent ->
+            FilterChip(
+              selected = currentCatAccent == accent,
+              onClick = { ThemeSettings.setCatppuccinAccent(context, accent) },
+              label = { Text(accent.displayName, style = MaterialTheme.typography.labelSmall) },
+            )
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("Monochrome accents", style = MaterialTheme.typography.bodySmall)
+          androidx.compose.material3.Switch(
+            checked = currentMono,
+            onCheckedChange = { ThemeSettings.setMonochromeAccents(context, it) },
+          )
+        }
+      }
+    }
+
+    // Dracula sub-pickers
+    AnimatedVisibility(visible = currentTheme == CustomThemeType.DRACULA) {
+      Column(
+        modifier = Modifier.padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text("Accent", style = MaterialTheme.typography.labelMedium)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          DraculaAccent.entries.forEach { accent ->
+            FilterChip(
+              selected = currentDracAccent == accent,
+              onClick = { ThemeSettings.setDraculaAccent(context, accent) },
+              label = { Text(accent.displayName, style = MaterialTheme.typography.labelSmall) },
+            )
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("Monochrome accents", style = MaterialTheme.typography.bodySmall)
+          androidx.compose.material3.Switch(
+            checked = currentMono,
+            onCheckedChange = { ThemeSettings.setMonochromeAccents(context, it) },
+          )
+        }
+      }
+    }
+
+    // Ptyxis palette picker
+    AnimatedVisibility(visible = currentTheme == CustomThemeType.PTYXIS) {
+      Column(modifier = Modifier.padding(top = 8.dp)) {
+        Text("Terminal palette", style = MaterialTheme.typography.labelMedium)
+        Spacer(modifier = Modifier.height(4.dp))
+        DropdownPicker(
+          label = "Palette",
+          options = PtyxisPalette.entries.map { it.displayName },
+          selected = currentPtyxis.displayName,
+          onSelect = { idx ->
+            ThemeSettings.setPtyxisPalette(context, PtyxisPalette.entries[idx])
+          },
+        )
+      }
+    }
+
+    // Ptyxis+ palette picker
+    AnimatedVisibility(visible = currentTheme == CustomThemeType.PTYXIS_EXTENDED) {
+      Column(modifier = Modifier.padding(top = 8.dp)) {
+        Text("Terminal palette (extended)", style = MaterialTheme.typography.labelMedium)
+        Spacer(modifier = Modifier.height(4.dp))
+        DropdownPicker(
+          label = "Palette",
+          options = PtyxisExtendedPalette.entries.map { it.displayName },
+          selected = currentPtyxisExt.displayName,
+          onSelect = { idx ->
+            ThemeSettings.setPtyxisExtendedPalette(context, PtyxisExtendedPalette.entries[idx])
+          },
+        )
+      }
+    }
+  }
+}
+
+// ======== Font Picker ========
+
+@Composable
+private fun AppFontPickerSection(context: Context) {
+  val currentAppFont by ThemeSettings.appFont
+  val fontOptions = AppFont.entries.map { it.displayName }
+
+  Column(
+    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      "Font",
+      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+    )
+    DropdownPicker(
+      label = "Font",
+      options = fontOptions,
+      selected = currentAppFont.displayName,
+      onSelect = { idx -> ThemeSettings.setAppFont(context, AppFont.entries[idx]) },
+      showLabel = false,
+    )
+  }
 }
 
 @Composable
+private fun AreaFontPickersSection(context: Context) {
+  val currentChatFont by ThemeSettings.chatFont
+  val currentQuickActionsFont by ThemeSettings.quickActionsFont
+  val currentCategoryTabsFont by ThemeSettings.categoryTabsFont
+  val currentScale by ThemeSettings.fontScale
+
+  val fontOptions = AppFont.entries.map { it.displayName }
+  val fontOptionsWithDefault = listOf("Same as app font") + fontOptions
+
+  Column(
+    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      "Chat font",
+      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+    )
+    DropdownPicker(
+      label = "Chat font",
+      options = fontOptionsWithDefault,
+      selected = currentChatFont?.displayName ?: "Same as app font",
+      onSelect = { idx ->
+        ThemeSettings.setChatFont(context, if (idx == 0) null else AppFont.entries[idx - 1])
+      },
+      showLabel = false,
+    )
+
+    Text(
+      "New / History / Import font",
+      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+    )
+    DropdownPicker(
+      label = "New / History / Import font",
+      options = fontOptionsWithDefault,
+      selected = currentQuickActionsFont?.displayName ?: "Same as app font",
+      onSelect = { idx ->
+        ThemeSettings.setQuickActionsFont(context, if (idx == 0) null else AppFont.entries[idx - 1])
+      },
+      showLabel = false,
+    )
+
+    Text(
+      "Core / Image / Sound font",
+      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+    )
+    DropdownPicker(
+      label = "Core / Image / Sound font",
+      options = fontOptionsWithDefault,
+      selected = currentCategoryTabsFont?.displayName ?: "Same as app font",
+      onSelect = { idx ->
+        ThemeSettings.setCategoryTabsFont(context, if (idx == 0) null else AppFont.entries[idx - 1])
+      },
+      showLabel = false,
+    )
+
+    // Text size slider
+    var sliderValue by remember { mutableFloatStateOf(currentScale) }
+    Text(
+      "Text size: ${((sliderValue * 100).roundToInt())}%",
+      style = MaterialTheme.typography.bodySmall,
+    )
+    Slider(
+      value = sliderValue,
+      onValueChange = {
+        sliderValue = it
+        ThemeSettings.setFontScale(context, it, persist = false)
+      },
+      onValueChangeFinished = {
+        ThemeSettings.setFontScale(context, sliderValue, persist = true)
+      },
+      valueRange = 0.8f..1.4f,
+      steps = 11,
+    )
+  }
+}
+
+// ======== Language Switcher ========
+
+@Composable
+private fun LanguageSwitcherSection(context: Context) {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+
+  val localeManager = context.getSystemService(LocaleManager::class.java) ?: return
+  val currentLocales = localeManager.applicationLocales
+  val currentTag = if (currentLocales.isEmpty) "" else localeManager.applicationLocales.get(0)?.toLanguageTag() ?: ""
+  val selectedIdx = APP_LANGUAGES.indexOfFirst { it.tag == currentTag }.coerceAtLeast(0)
+
+  Column(
+    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      "Language",
+      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+    )
+    DropdownPicker(
+      label = "Language",
+      options = APP_LANGUAGES.map { it.displayName },
+      selected = APP_LANGUAGES[selectedIdx].displayName,
+      onSelect = { idx ->
+        val tag = APP_LANGUAGES[idx].tag
+        localeManager.applicationLocales =
+          if (tag.isEmpty()) LocaleList.getEmptyLocaleList()
+          else LocaleList.forLanguageTags(tag)
+      },
+      showLabel = false,
+    )
+    Text(
+      "Translations are still in progress — anything not yet translated stays in English.",
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
+// ======== Accordion & New v3.5.7 Sections ========
+
+@Composable
+private fun SettingsAccordionSection(
+  title: String,
+  expanded: Boolean,
+  onToggle: () -> Unit,
+  content: @Composable () -> Unit,
+) {
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(12.dp))
+        .clickable { onToggle() }
+        .padding(vertical = 10.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        title,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+      )
+      Icon(
+        if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+        contentDescription = if (expanded) "Collapse" else "Expand",
+      )
+    }
+    AnimatedVisibility(visible = expanded) {
+      Column(modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)) {
+        content()
+      }
+    }
+  }
+}
+
+@Composable
+private fun PrefSwitchRow(
+  prefs: android.content.SharedPreferences,
+  key: String,
+  default: Boolean,
+  title: String,
+  description: String,
+) {
+  var checked by remember { mutableStateOf(prefs.getBoolean(key, default)) }
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f)) {
+      Text(title, style = MaterialTheme.typography.bodySmall)
+      Text(
+        description,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    androidx.compose.material3.Switch(
+      checked = checked,
+      onCheckedChange = {
+        checked = it
+        prefs.edit().putBoolean(key, it).apply()
+      },
+    )
+  }
+}
+
+@Composable
+private fun ChatPrefsSection(context: Context) {
+  val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    PrefSwitchRow(prefs, "chat_show_tps", false, "Show tokens per second", "Display generation speed below each response.")
+    PrefSwitchRow(prefs, "chat_restore_memory", true, "Restore chat memory", "Re-feed recent conversation context when reopening a saved chat.")
+    PrefSwitchRow(prefs, "keep_screen_on", false, "Keep screen on in chat", "Prevent the screen from sleeping while AI Chat is open.")
+    PrefSwitchRow(prefs, "haptic_on_send", false, "Haptic feedback on send", "Vibrate briefly when a message is sent.")
+    PrefSwitchRow(prefs, "confirm_before_clear", true, "Confirm before clearing chat", "Show a confirmation dialog before the reset button clears the conversation.")
+    PrefSwitchRow(prefs, "auto_collapse_thinking", true, "Auto-collapse thinking blocks", "Automatically collapse the model's reasoning block when generation finishes.")
+  }
+}
+
+@Composable
+private fun DownloadsUpdatesSection(context: Context) {
+  val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
+  var wifiOnly by remember { mutableStateOf(prefs.getBoolean("downloads_wifi_only", false)) }
+  var autoUpdate by remember { mutableStateOf(prefs.getBoolean("auto_update_check", true)) }
+
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text("Download models on Wi-Fi only", style = MaterialTheme.typography.bodySmall)
+        Text(
+          "Wait for an unmetered network instead of using mobile data.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      androidx.compose.material3.Switch(
+        checked = wifiOnly,
+        onCheckedChange = {
+          wifiOnly = it
+          prefs.edit().putBoolean("downloads_wifi_only", it).apply()
+        },
+      )
+    }
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text("Check for updates automatically", style = MaterialTheme.typography.bodySmall)
+        Text(
+          "Check GitHub for a newer Box release when the app opens.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      androidx.compose.material3.Switch(
+        checked = autoUpdate,
+        onCheckedChange = {
+          autoUpdate = it
+          prefs.edit().putBoolean("auto_update_check", it).apply()
+        },
+      )
+    }
+  }
+}
+
+@Composable
+private fun BoxAssistSettingsSection(context: Context) {
+  val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
+  var speechRate by remember { mutableFloatStateOf(prefs.getFloat("boxassist_speech_rate", 0.0f)) }
+  var hazardsOnly by remember { mutableStateOf(prefs.getBoolean("boxassist_hazards_only", false)) }
+  var haptics by remember { mutableStateOf(prefs.getBoolean("boxassist_haptics", true)) }
+  var threshold by remember { mutableFloatStateOf(prefs.getFloat("boxassist_score_threshold", 0.3f)) }
+  var selectedVoice by remember { mutableStateOf(prefs.getString("tts_voice_name", null) ?: "") }
+  var availableVoices by remember { mutableStateOf<List<String>>(emptyList()) }
+
+  androidx.compose.runtime.DisposableEffect(context) {
+    var ttsInstance: android.speech.tts.TextToSpeech? = null
+    ttsInstance = android.speech.tts.TextToSpeech(context) { status ->
+      if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+        val names = ttsInstance?.voices
+          ?.filter { !it.isNetworkConnectionRequired }
+          ?.map { it.name }
+          ?.sorted()
+          ?: emptyList()
+        availableVoices = names
+      }
+    }
+    onDispose {
+      runCatching { ttsInstance.shutdown() }
+    }
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Text(
+      "Spoken camera assistance for blind and low-vision users. Applied next time you open Box Assist.",
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (availableVoices.isNotEmpty()) {
+      val voiceOptions = listOf("System default") + availableVoices
+      DropdownPicker(
+        label = "Voice",
+        options = voiceOptions,
+        selected = selectedVoice.ifBlank { "System default" },
+        onSelect = { idx ->
+          if (idx == 0) {
+            selectedVoice = ""
+            prefs.edit().remove("tts_voice_name").apply()
+          } else {
+            selectedVoice = availableVoices[idx - 1]
+            prefs.edit().putString("tts_voice_name", selectedVoice).apply()
+          }
+        },
+      )
+    }
+    Column {
+      Text(
+        if (speechRate <= 0.01f) "Speech rate: System" else "Speech rate: ${String.format("%.2f", speechRate)}×",
+        style = MaterialTheme.typography.bodySmall,
+      )
+      Slider(
+        value = speechRate,
+        onValueChange = {
+          speechRate = it
+          prefs.edit().putFloat("boxassist_speech_rate", it).apply()
+        },
+        valueRange = 0.0f..2.0f,
+      )
+    }
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text("Announce hazards only", style = MaterialTheme.typography.bodySmall)
+        Text(
+          "Live mode calls out only people, vehicles and obstacles.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      androidx.compose.material3.Switch(
+        checked = hazardsOnly,
+        onCheckedChange = {
+          hazardsOnly = it
+          prefs.edit().putBoolean("boxassist_hazards_only", it).apply()
+        },
+      )
+    }
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text("Haptic feedback", style = MaterialTheme.typography.bodySmall)
+        Text(
+          "Vibration cues for listening, thinking and hazards.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      androidx.compose.material3.Switch(
+        checked = haptics,
+        onCheckedChange = {
+          haptics = it
+          prefs.edit().putBoolean("boxassist_haptics", it).apply()
+        },
+      )
+    }
+    Column {
+      Text(
+        "Live callout threshold: ${(threshold * 100).roundToInt()}%",
+        style = MaterialTheme.typography.bodySmall,
+      )
+      Slider(
+        value = threshold,
+        onValueChange = {
+          threshold = it
+          prefs.edit().putFloat("boxassist_score_threshold", it).apply()
+        },
+        valueRange = 0.15f..0.7f,
+      )
+    }
+  }
+}
+
+// ======== GGUF Settings ========
+
+@Composable
+private fun GgufSettingsSection(context: Context) {
+  val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
+
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Text(
+      "Engine options for imported GGUF models (llama.cpp). Applied the next time a GGUF model loads.",
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    GGUF_SETTINGS.forEach { setting ->
+      when (setting.type) {
+        GgufSettingType.INT_DROPDOWN -> {
+          val currentVal = prefs.getInt(setting.key, setting.defaultInt)
+          val options = setting.options!!
+          val selectedLabel = options.firstOrNull { it.second == currentVal }?.first ?: currentVal.toString()
+          Column {
+            Text(setting.label, style = MaterialTheme.typography.bodySmall)
+            Text(
+              setting.description,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            DropdownPicker(
+              label = setting.label,
+              options = options.map { it.first },
+              selected = selectedLabel,
+              onSelect = { idx ->
+                prefs.edit().putInt(setting.key, options[idx].second).apply()
+              },
+            )
+          }
+        }
+        GgufSettingType.SWITCH -> {
+          var checked by remember(setting.key) {
+            mutableStateOf(prefs.getBoolean(setting.key, setting.defaultBool))
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(setting.label, style = MaterialTheme.typography.bodySmall)
+              Text(
+                setting.description,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            androidx.compose.material3.Switch(
+              checked = checked,
+              onCheckedChange = {
+                checked = it
+                prefs.edit().putBoolean(setting.key, it).apply()
+              },
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+// ======== Shared Dropdown Picker ========
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DropdownPicker(
+  label: String,
+  options: List<String>,
+  selected: String,
+  onSelect: (Int) -> Unit,
+  showLabel: Boolean = true,
+) {
+  var expanded by remember { mutableStateOf(false) }
+  ExposedDropdownMenuBox(
+    expanded = expanded,
+    onExpandedChange = { expanded = !expanded },
+  ) {
+    OutlinedTextField(
+      value = selected,
+      onValueChange = {},
+      readOnly = true,
+      singleLine = true,
+      shape = CircleShape,
+      label = if (showLabel) ({ Text(label, style = MaterialTheme.typography.labelSmall) }) else null,
+      trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+      modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+      textStyle = MaterialTheme.typography.bodyMedium,
+    )
+    ExposedDropdownMenu(
+      expanded = expanded,
+      onDismissRequest = { expanded = false },
+    ) {
+      options.forEachIndexed { index, text ->
+        DropdownMenuItem(
+          text = { Text(text, style = MaterialTheme.typography.bodySmall) },
+          onClick = {
+            onSelect(index)
+            expanded = false
+          },
+        )
+      }
+    }
+  }
+}
+
+// ======== Biometric Encryption Section ========
+
+@Composable
 private fun BiometricEncryptionSection(context: Context) {
-    // LocalContext inside a Compose Dialog is a ContextThemeWrapper, not FragmentActivity directly.
-    // Unwrap the chain to find the real activity.
     val activity = remember(context) {
         var ctx: android.content.Context = context
         while (ctx is android.content.ContextWrapper && ctx !is FragmentActivity) {
@@ -845,7 +1477,6 @@ private fun BiometricEncryptionSection(context: Context) {
                             PassphraseHolder.set(plain)
                             isEnabled = true
                             hardwareLevel = BiometricEncryptionManager.getHardwareLevel()
-                            // Biometric lock is redundant when DB encryption is active — disable it.
                             com.google.ai.edge.gallery.security.AppLockManager.setBiometricLockEnabled(context, false)
                         },
                         onFailure = { _, _ -> statusText = "Authentication failed" },

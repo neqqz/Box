@@ -159,7 +159,7 @@ fun ModelList(
 
   Box(
     contentAlignment = Alignment.BottomEnd,
-    modifier = Modifier.background(color = getTaskBgColor(task = task)),
+    modifier = Modifier.background(color = MaterialTheme.colorScheme.surface),
   ) {
     LazyColumn(
       modifier = modifier.padding(horizontal = 16.dp),
@@ -175,9 +175,6 @@ fun ModelList(
           horizontalAlignment = Alignment.CenterHorizontally,
           modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
         ) {
-          // Task icon.
-          TaskIcon(task = task, width = 64.dp, animationProgress = taskIconProgress)
-
           // Task name.
           Box(
             modifier =
@@ -187,16 +184,7 @@ fun ModelList(
           ) {
             RevealingText(
               text = task.label,
-              style =
-                headlineLargeMedium.copy(
-                  brush = Brush.linearGradient(getTaskBgGradientColors(task = task))
-                ),
-              textAlign = TextAlign.Center,
-              animationProgress = taskIconProgress,
-            )
-            RevealingText(
-              text = task.label,
-              style = headlineLargeMedium,
+              style = headlineLargeMedium.copy(color = MaterialTheme.colorScheme.onSurface),
               textAlign = TextAlign.Center,
               animationProgress = taskLabelProgress,
             )
@@ -234,37 +222,6 @@ fun ModelList(
                 translationY = (CONTENT_ANIMATION_OFFSET * (1 - descriptionProgress)).toPx()
               },
           )
-
-          // Urls.
-          if (task.docUrl.isNotEmpty() || task.sourceCodeUrl.isNotEmpty()) {
-            Box(
-              modifier =
-                Modifier.padding(vertical = 8.dp).graphicsLayer {
-                  alpha = descriptionProgress
-                  translationY = (CONTENT_ANIMATION_OFFSET * (1 - descriptionProgress)).toPx()
-                }
-            ) {
-              Column(
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-              ) {
-                if (task.docUrl.isNotEmpty()) {
-                  ClickableLink(
-                    url = task.docUrl,
-                    linkText = "API Documentation",
-                    icon = Icons.Outlined.Description,
-                  )
-                }
-                if (task.sourceCodeUrl.isNotEmpty()) {
-                  ClickableLink(
-                    url = task.sourceCodeUrl,
-                    linkText = "Example code",
-                    icon = Icons.Outlined.Code,
-                  )
-                }
-              }
-            }
-          }
 
           // Models available.
           val resources = LocalContext.current.resources

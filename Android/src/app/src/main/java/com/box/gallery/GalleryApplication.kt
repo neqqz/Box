@@ -33,9 +33,8 @@ class GalleryApplication : Application() {
   override fun onCreate() {
     super.onCreate()
 
-    // Load saved theme.
-    ThemeSettings.themeOverride.value = dataStoreRepository.readTheme()
-    ThemeSettings.loadFromPreferences(this)
+    // Load saved theme, palette, and font settings.
+    ThemeSettings.initFromPrefs(this, dataStoreRepository.readTheme())
 
     // Box: Initialize offline mode and MCP settings from saved preferences
     OfflineMode.init(this)

@@ -28,7 +28,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,17 +46,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.rounded.Error
@@ -161,7 +158,11 @@ private object HomeScreenDestination {
 }
 
 private val PREDEFINED_CATEGORY_ORDER =
-  listOf(Category.LLM.id, Category.IMAGE_GEN.id, Category.VOICE.id, Category.EXPERIMENTAL.id)
+  listOf(
+    Category.LLM.id,
+    Category.IMAGE_GEN.id,
+    Category.VOICE.id,
+  )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -341,8 +342,25 @@ fun HomeScreen(
         },
         gesturesEnabled = drawerState.isOpen,
       ) {
+        val homeBgBrush =
+          Brush.verticalGradient(
+            colors =
+              listOf(
+                androidx.compose.ui.graphics.lerp(
+                  MaterialTheme.colorScheme.surface,
+                  MaterialTheme.colorScheme.primary,
+                  0.14f,
+                ),
+                androidx.compose.ui.graphics.lerp(
+                  MaterialTheme.colorScheme.surface,
+                  MaterialTheme.colorScheme.primary,
+                  0.05f,
+                ),
+                MaterialTheme.colorScheme.background,
+              )
+          )
         Scaffold(
-          containerColor = Color.Black, // Black background
+          containerColor = Color.Transparent,
           topBar = {
             // Top bar animation:
             //
@@ -378,73 +396,21 @@ fun HomeScreen(
           // Outer box for coloring the background edge to edge.
           Box(
             contentAlignment = Alignment.TopCenter,
-            modifier =
-              Modifier.fillMaxSize()
-                .background(
-                  Brush.radialGradient(
-                    colors = listOf(
-                      Color(0xFF1A1A1A), // Dark grey center
-                      Color(0xFF141414), // Medium dark grey mid
-                      Color.Black // Black edges
-                    ),
-                    radius = 2000f
-                  )
-                ),
+            modifier = Modifier.fillMaxSize().background(homeBgBrush),
           ) {
-            // Inner box to hold content.
-            Box(
-              contentAlignment = Alignment.TopCenter,
+            var selectedCategoryIndex by remember { mutableIntStateOf(0) }
+            val pagerState = rememberPagerState(pageCount = { sortedCategories.size })
+            LaunchedEffect(pagerState.settledPage) {
+              selectedCategoryIndex = pagerState.settledPage
+            }
+
+            LazyColumn(
               modifier =
                 Modifier.fillMaxSize()
-                  .background(
-                    Brush.radialGradient(
-                      colors = listOf(
-                        Color(0xFF1A1A1A), // Dark grey center
-                        Color(0xFF141414), // Medium dark grey mid
-                        Color.Black // Black edges
-                      ),
-                      radius = 2000f
-                    )
-                  )
-                  .padding(top = innerPadding.calculateTopPadding())
-                  .verticalScroll(rememberScrollState()),
+                  .padding(top = innerPadding.calculateTopPadding()),
+              contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 10.dp),
             ) {
-              // Background star at top - disabled
-              if (false) {
-                val progress =
-                  if (!enableAnimation) {
-                    1f
-                  } else {
-                    rememberDelayedAnimationProgress(
-                      initialDelay = ANIMATION_INIT_DELAY,
-                      animationDurationMs = 2000,
-                      animationLabel = "bg star",
-                    )
-                  }
-                val configuration = LocalConfiguration.current
-                val screenWidth = configuration.screenWidthDp.dp
-                val targetWidth = screenWidth * 1.5f
-                Image(
-                  painter = painterResource(id = R.drawable.bg_star),
-                  contentDescription = null,
-                  modifier =
-                    Modifier.requiredWidth(targetWidth)
-                      .blur(radius = 35.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                      .offset(x = screenWidth * 0.25f, y = -screenWidth * 0.1f)
-                      .graphicsLayer {
-                        rotationZ = (1f - progress) * 40f
-                        scaleX = 0.4f + 0.6f * progress
-                        scaleY = 0.4f + 0.6f * progress
-                        alpha = progress * 2f
-                      },
-                  contentScale = ContentScale.Crop,
-                  colorFilter = ColorFilter.tint(MaterialTheme.customColors.bgStarColor),
-                )
-              }
-
-              Column(modifier = Modifier.fillMaxWidth()) {
-                var selectedCategoryIndex by remember { mutableIntStateOf(0) }
-
+              item(key = "intro_and_actions") {
                 // App intro text (Title removed as per request).
                 Column(
                   modifier =
@@ -463,6 +429,7 @@ fun HomeScreen(
                 }
 
                 // Quick-action buttons row.
+                val quickActionsFont = com.google.ai.edge.gallery.ui.theme.ThemeSettings.quickActionsFont.value
                 Row(
                   modifier = Modifier
                     .fillMaxWidth()
@@ -481,11 +448,16 @@ fun HomeScreen(
                       modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("New Chat", maxLines = 1)
+                    Text(
+                      "New Chat",
+                      maxLines = 1,
+                      fontFamily = quickActionsFont?.fontFamily,
+                    )
                   }
                   FilledTonalButton(
                     onClick = navigateToChatHistory,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                   ) {
                     Icon(
                       Icons.Rounded.Forum,
@@ -493,7 +465,11 @@ fun HomeScreen(
                       modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("History", maxLines = 1)
+                    Text(
+                      "History",
+                      maxLines = 1,
+                      fontFamily = quickActionsFont?.fontFamily,
+                    )
                   }
                   FilledTonalButton(
                     onClick = onImportModelClicked,
@@ -506,25 +482,14 @@ fun HomeScreen(
                       modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Column {
-                      Text("Import", maxLines = 1)
-                      Text(
-                        "GGUF · LiteRT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    }
+                    Text(
+                      "Import",
+                      maxLines = 1,
+                      fontFamily = quickActionsFont?.fontFamily,
+                    )
                   }
                 }
 
-                // Tab header for categories.
-                //
-                // synchronizes the `pagerState` and the `selectedCategoryIndex` to ensure that
-                //  both the tab header and the task list always show the correct category and page.
-                val pagerState = rememberPagerState(pageCount = { sortedCategories.size })
-                LaunchedEffect(pagerState.settledPage) {
-                  selectedCategoryIndex = pagerState.settledPage
-                }
                 if (sortedCategories.size > 1) {
                   CategoryTabHeader(
                     sortedCategories = sortedCategories,
@@ -536,9 +501,9 @@ fun HomeScreen(
                     },
                   )
                 }
+              }
 
-                // Task list in a horizontal pager. Each page shows the list of tasks for the
-                // category.
+              item(key = "task_list") {
                 val grid = gm4
                 TaskList(
                   modelManagerViewModel = modelManagerViewModel,
@@ -550,8 +515,6 @@ fun HomeScreen(
                   gm4 = gm4,
                   grid = grid,
                 )
-
-                Spacer(modifier = Modifier.height(innerPadding.calculateBottomPadding() + 10.dp))
               }
             }
 
@@ -745,7 +708,7 @@ private fun CategoryTabHeader(
   LazyRow(
     state = listState,
     modifier =
-      Modifier.fillMaxWidth().padding(bottom = 32.dp).graphicsLayer {
+      Modifier.fillMaxWidth().padding(bottom = 16.dp).graphicsLayer {
         alpha = progress
         translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
       },
@@ -759,7 +722,7 @@ private fun CategoryTabHeader(
             .clip(CircleShape)
             .background(
               color =
-                if (selectedIndex == index) MaterialTheme.customColors.tabHeaderBgColor
+                if (selectedIndex == index) MaterialTheme.colorScheme.primary
                 else Color.Transparent
             )
             .clickable {
@@ -784,12 +747,15 @@ private fun CategoryTabHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
       ) {
+        val tabsFont = com.google.ai.edge.gallery.ui.theme.ThemeSettings.categoryTabsFont.value
         Text(
           getCategoryLabel(context = context, category = category),
           modifier = Modifier.padding(horizontal = 16.dp),
           style = MaterialTheme.typography.labelLarge,
+          fontFamily = tabsFont?.fontFamily,
           color =
-            if (selectedIndex == index) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            if (selectedIndex == index) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
     }
@@ -838,7 +804,7 @@ private fun TaskList(
     val tasks = tasksByCategories[sortedCategories[pageIndex].id]!!
     if (grid) {
       Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier =
           Modifier.fillMaxWidth().padding(4.dp).graphicsLayer {
             translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
@@ -847,7 +813,7 @@ private fun TaskList(
         for (i in tasks.indices step 2) {
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             // First item in the row
             TaskCard(
@@ -927,6 +893,7 @@ private fun TaskCard(
   val modelCountLabel by remember {
     derivedStateOf {
       when (modelCount) {
+        0 -> ""
         1 -> "1 Model"
         else -> "%d Models".format(modelCount)
       }
@@ -960,28 +927,13 @@ private fun TaskCard(
       )
     else 1f
 
-  val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-  val isPressed by interactionSource.collectIsPressedAsState()
-  val pressScale by androidx.compose.animation.core.animateFloatAsState(
-    targetValue = if (isPressed) 0.93f else 1.0f,
-    label = "taskCardPressScale",
-  )
-
   val cbTask = stringResource(R.string.cd_task_card, task.label, task.models.size)
   Card(
     modifier =
       modifier
-        .graphicsLayer {
-          alpha = progress
-          scaleX = pressScale
-          scaleY = pressScale
-        }
         .clip(RoundedCornerShape(24.dp))
-        .clickable(
-          interactionSource = interactionSource,
-          indication = androidx.compose.material3.ripple(),
-          onClick = onClick,
-        )
+        .clickable(onClick = onClick)
+        .graphicsLayer { alpha = progress }
         .semantics { contentDescription = cbTask },
     colors =
       CardDefaults.cardColors(
@@ -996,10 +948,9 @@ private fun TaskCard(
   ) {
     if (square) {
       Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        TaskIcon(task = task, width = 40.dp)
         Column() {
           Text(
             curModelCountLabel,
@@ -1019,8 +970,7 @@ private fun TaskCard(
             modifier = Modifier.clearAndSetSemantics {},
             minLines = 2,
             maxLines = 2,
-            autoSize =
-              TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = 1.sp),
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
           )
         }
       }
@@ -1031,11 +981,8 @@ private fun TaskCard(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         if (description.isNotEmpty()) {
-          // Icon.
-          TaskIcon(task = task, width = 40.dp)
-
           // Title and description.
-          Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
+          Column(modifier = Modifier.weight(1f)) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
@@ -1081,9 +1028,6 @@ private fun TaskCard(
               modifier = Modifier.clearAndSetSemantics {},
             )
           }
-
-          // Icon.
-          TaskIcon(task = task, width = 40.dp)
         }
       }
     }

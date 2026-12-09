@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.luminance
 import androidx.core.view.WindowCompat
 import com.google.ai.edge.gallery.proto.Theme
 
@@ -177,8 +178,8 @@ val lightCustomColors =
         Color(0xFF2D5A2D),
         // green gradient 2
         Color(0xFF128937),
-        // phosphorus green
-        Color(0xFF4BFF00),
+        // green accent
+        Color(0xFF34A853),
         // green gradient 3
         Color(0xFF1A331A),
       ),
@@ -255,8 +256,8 @@ val darkCustomColors =
         Color(0xFF2D5A2D),
         // green gradient 2
         Color(0xFF41A15F),
-        // phosphorus green
-        Color(0xFF4BFF00),
+        // green accent
+        Color(0xFF34A853),
         // green gradient 3
         Color(0xFF1A331A),
       ),
@@ -311,7 +312,8 @@ fun StatusBarColorController(useDarkTheme: Boolean) {
     SideEffect {
       WindowCompat.setDecorFitsSystemWindows(currentWindow, false)
       val controller = WindowCompat.getInsetsController(currentWindow, view)
-      controller.isAppearanceLightStatusBars = !useDarkTheme // Set to true for light icons
+      controller.isAppearanceLightStatusBars = !useDarkTheme
+      controller.isAppearanceLightNavigationBars = !useDarkTheme
     }
   }
 }
@@ -324,18 +326,20 @@ fun GalleryTheme(content: @Composable () -> Unit) {
   val catppuccinAccent = ThemeSettings.catppuccinAccent.value
   val draculaAccent = ThemeSettings.draculaAccent.value
   val ptyxisPalette = ThemeSettings.ptyxisPalette.value
-  val ptyxisExtendedPalette = ThemeSettings.ptyxisExtendedPalette.value
-  val appFont = ThemeSettings.appFont.value
-  val fontScale = ThemeSettings.fontScale.floatValue
+  val ptyxisExtendedPalette = ThemeSettings.ptyxisPaletteExtended.value
+  val monochrome = ThemeSettings.monochromeAccents.value
+
+  val baseDark =
+    (isSystemInDarkTheme() || themeOverride == Theme.THEME_DARK) &&
+      themeOverride != Theme.THEME_LIGHT
 
   val darkTheme: Boolean = when (customTheme) {
-    CustomTheme.LIGHT -> false
-    CustomTheme.CATPPUCCIN -> catppuccinFlavor != CatppuccinFlavor.LATTE
-    CustomTheme.DRACULA, CustomTheme.PTYXIS -> true
-    CustomTheme.PTYXIS_EXTENDED -> ptyxisExtendedPalette != PtyxisExtendedPalette.GITHUB_LIGHT
-    CustomTheme.SYSTEM ->
-      (isSystemInDarkTheme() || themeOverride == Theme.THEME_DARK) &&
-        themeOverride != Theme.THEME_LIGHT
+    CustomThemeType.SYSTEM -> baseDark
+    CustomThemeType.LIGHT -> false
+    CustomThemeType.CATPPUCCIN -> catppuccinFlavor != CatppuccinFlavor.LATTE
+    CustomThemeType.DRACULA -> true
+    CustomThemeType.PTYXIS -> true
+    CustomThemeType.PTYXIS_EXTENDED -> ptyxisExtendedPalette.bg.luminance() <= 0.5f
   }
 
   val view = LocalView.current
@@ -343,37 +347,41 @@ fun GalleryTheme(content: @Composable () -> Unit) {
 
   val context = view.context
   val colorScheme = when (customTheme) {
-    CustomTheme.CATPPUCCIN -> catppuccinColorScheme(catppuccinFlavor, catppuccinAccent)
-    CustomTheme.DRACULA -> draculaColorScheme(draculaAccent)
-    CustomTheme.PTYXIS -> ptyxisColorScheme(ptyxisPalette)
-    CustomTheme.PTYXIS_EXTENDED -> ptyxisExtendedColorScheme(ptyxisExtendedPalette)
-    CustomTheme.LIGHT -> androidx.compose.material3.dynamicLightColorScheme(context)
-    CustomTheme.SYSTEM ->
+    CustomThemeType.SYSTEM ->
       if (darkTheme) androidx.compose.material3.dynamicDarkColorScheme(context)
       else androidx.compose.material3.dynamicLightColorScheme(context)
+    CustomThemeType.LIGHT -> boxLightColorScheme
+    CustomThemeType.CATPPUCCIN ->
+      catppuccinColorScheme(catppuccinFlavor, catppuccinAccent, monochrome)
+    CustomThemeType.DRACULA ->
+      draculaColorScheme(darkTheme, draculaAccent, monochrome)
+    CustomThemeType.PTYXIS ->
+      ptyxisColorScheme(ptyxisPalette, monochrome)
+    CustomThemeType.PTYXIS_EXTENDED ->
+      ptyxisExtendedColorScheme(ptyxisExtendedPalette)
   }
 
-  // Derive custom colors from the active scheme for backward compatibility
-  val customColorsPalette = if (darkTheme) {
-    darkCustomColors.copy(
-      userBubbleBgColor = colorScheme.primaryContainer,
-      agentBubbleBgColor = colorScheme.surfaceContainerHigh,
-      linkColor = colorScheme.primary,
-      tabHeaderBgColor = colorScheme.primary,
-      taskCardBgColor = colorScheme.surfaceContainerHigh,
-    )
-  } else {
-    lightCustomColors.copy(
-      userBubbleBgColor = colorScheme.primaryContainer,
-      agentBubbleBgColor = colorScheme.surfaceContainerHigh,
-      linkColor = colorScheme.primary,
-      tabHeaderBgColor = colorScheme.primary,
-      taskCardBgColor = colorScheme.surfaceContainerLowest,
-    )
-  }
+  val baseCustom = if (darkTheme) darkCustomColors else lightCustomColors
+  val customColorsPalette = baseCustom.copy(
+    appTitleGradientColors = listOf(
+      colorScheme.primary,
+      colorScheme.secondary,
+      colorScheme.tertiary,
+      colorScheme.primary,
+    ),
+    tabHeaderBgColor = colorScheme.primary,
+    taskCardBgColor = if (darkTheme) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainerLowest,
+    taskIconShapeBgColor = colorScheme.primaryContainer,
+    userBubbleBgColor = if (darkTheme) androidx.compose.ui.graphics.lerp(colorScheme.surfaceContainerHigh, colorScheme.primary, 0.25f) else colorScheme.primary,
+    agentBubbleBgColor = colorScheme.surfaceContainerHigh,
+    linkColor = colorScheme.primary,
+    successColor = colorScheme.tertiary,
+  )
 
-  val typography = buildAppTypography(appFont.fontFamily, fontScale)
-
+  val typography = typographyFor(
+    ThemeSettings.appFont.value.fontFamily,
+    ThemeSettings.fontScale.floatValue,
+  )
   CompositionLocalProvider(LocalCustomColors provides customColorsPalette) {
     MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
   }
@@ -381,7 +389,6 @@ fun GalleryTheme(content: @Composable () -> Unit) {
   // Make sure the navigation bar stays transparent on manual theme changes.
   LaunchedEffect(darkTheme) {
     val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
-
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       window.isNavigationBarContrastEnforced = false
     }

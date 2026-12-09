@@ -16,11 +16,20 @@
 
 package com.google.ai.edge.gallery.ui.common.chat
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.speech.tts.TextToSpeech
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -41,12 +50,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -60,6 +71,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
@@ -75,6 +87,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -86,8 +99,12 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,6 +118,7 @@ import com.google.ai.edge.gallery.ui.common.FloatingBanner
 import com.google.ai.edge.gallery.ui.common.RotationalLoader
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import com.google.ai.edge.gallery.ui.theme.PressStart2PFontFamily
 import com.google.ai.edge.gallery.ui.theme.customColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -123,6 +141,7 @@ fun ChatPanel(
   onStreamEnd: (Int) -> Unit = {},
   onStopButtonClicked: () -> Unit = {},
   onSkillClicked: () -> Unit = {},
+  onMcpClicked: (() -> Unit)? = null,
   onImageSelected: (bitmaps: List<Bitmap>, selectedBitmapIndex: Int) -> Unit = { _, _ -> },
   showStopButtonInInputWhenInProgress: Boolean = false,
   showImagePicker: Boolean = false,
@@ -138,6 +157,14 @@ fun ChatPanel(
   val scope = rememberCoroutineScope()
   val clipboardManager = LocalClipboardManager.current
   val haptic = LocalHapticFeedback.current
+  val chatContext = androidx.compose.ui.platform.LocalContext.current
+  val chatView = androidx.compose.ui.platform.LocalView.current
+  val chatPrefs = remember { chatContext.getSharedPreferences("box_settings", android.content.Context.MODE_PRIVATE) }
+  androidx.compose.runtime.DisposableEffect(Unit) {
+    val keepOn = chatPrefs.getBoolean("keep_screen_on", false)
+    if (keepOn) chatView.keepScreenOn = true
+    onDispose { if (keepOn) chatView.keepScreenOn = false }
+  }
   val imageCountToLastConfigChange =
     remember(messages) {
       var imageCount = 0
@@ -167,6 +194,39 @@ fun ChatPanel(
   var curAmplitude by remember { mutableIntStateOf(0) }
   var pickedImagesCount by remember { mutableIntStateOf(0) }
   var pickedAudioClipsCount by remember { mutableIntStateOf(0) }
+
+  val context = androidx.compose.ui.platform.LocalContext.current
+  var ttsReady by remember { mutableStateOf(false) }
+  val tts = remember {
+    var instance: TextToSpeech? = null
+    instance = TextToSpeech(context.applicationContext) { status ->
+      ttsReady = status == TextToSpeech.SUCCESS
+    }
+    instance
+  }
+  DisposableEffect(tts) {
+    onDispose {
+      tts?.stop()
+      tts?.shutdown()
+    }
+  }
+  var prevInProgress by remember { mutableStateOf(false) }
+  LaunchedEffect(uiState.inProgress) {
+    val finished = prevInProgress && !uiState.inProgress
+    prevInProgress = uiState.inProgress
+    if (finished && ttsReady) {
+      val voiceReply = context
+        .getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+        .getBoolean("voice_reply_enabled", false)
+      val replyText = (messages.lastOrNull() as? ChatMessageText)
+        ?.takeIf { it.side == ChatSide.AGENT }
+        ?.content
+        ?.trim()
+      if (voiceReply && !replyText.isNullOrEmpty()) {
+        tts?.speak(replyText, TextToSpeech.QUEUE_FLUSH, null, "box_chat_${System.currentTimeMillis()}")
+      }
+    }
+  }
 
   var showImageLimitBanner by remember { mutableStateOf(false) }
 
@@ -200,20 +260,19 @@ fun ChatPanel(
     }
   }
 
-  // Scroll to keep up with streaming, ONLY if we are already at the bottom.
+  // Scroll to keep up with streaming, ONLY if we are already at the bottom and user is not scrolling.
   LaunchedEffect(lastMessage.value, lastMessageContent.value, lastMessage.value?.latencyMs) {
-    if (messages.isNotEmpty()) {
+    if (messages.isNotEmpty() && !listState.isScrollInProgress) {
       val lastVisibleItem = listState.layoutInfo.visibleItemsInfo.lastOrNull()
       if (lastVisibleItem != null) {
-        // Determines if an automatic scroll is necessary. It is true if the scroll position is
-        // close to the bottom (within 90 pixels of the end offset. 90 is slightly taller than
-        // the "show stats" chip).
         val canScroll =
           lastVisibleItem.index == messages.size - 1 &&
             lastVisibleItem.offset + lastVisibleItem.size - listState.layoutInfo.viewportEndOffset <
-              90
+              120
         if (canScroll) {
-          scrollToBottom(listState = listState, animate = true)
+          // Use instant scrollToItem during token streaming so repeated animateScrollToItem
+          // calls don't cancel each other mid-animation and cause jerky scrolling.
+          scrollToBottom(listState = listState, animate = false)
         }
       }
     }
@@ -222,13 +281,10 @@ fun ChatPanel(
   val nestedScrollConnection = remember {
     object : NestedScrollConnection {
       override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        // If downward scroll, clear the focus from any currently focused composable.
-        // This is useful for dismissing software keyboards or hiding text input fields
-        // when the user starts scrolling down a list.
-        if (available.y > 0) {
+        // Clear focus only on intentional user downward drag, not on every layout/programmatic scroll frame.
+        if (source == NestedScrollSource.UserInput && available.y > 12f) {
           focusManager.clearFocus()
         }
-        // Let LazyColumn handle the scroll
         return Offset.Zero
       }
     }
@@ -273,7 +329,10 @@ fun ChatPanel(
           state = listState,
           verticalArrangement = Arrangement.Top,
         ) {
-          itemsIndexed(messages) { index, message ->
+          itemsIndexed(
+            items = messages,
+            key = { index, message -> "${index}_${message.side}_${message.type}" },
+          ) { index, message ->
             val imageHistoryCurIndex = remember { mutableIntStateOf(0) }
             var showCopyButton by remember { mutableStateOf(false) }
             var hAlign: Alignment.Horizontal = Alignment.End
@@ -521,24 +580,19 @@ fun ChatPanel(
           ) {
             Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface).fillMaxSize()) {
               Column(
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
               ) {
-                RotationalLoader(size = 32.dp)
-                Text(
-                  stringResource(R.string.aichat_initializing_title),
+                InitializingDotsRow()
+                InitializingPixelText(
+                  text = "Initializing",
                   style =
                     MaterialTheme.typography.headlineLarge.copy(
                       fontSize = 24.sp,
                       fontWeight = FontWeight.Bold,
+                      fontFamily = PressStart2PFontFamily,
                     ),
-                )
-                Text(
-                  stringResource(R.string.aichat_initializing_content),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  textAlign = TextAlign.Center,
                 )
               }
             }
@@ -569,6 +623,9 @@ fun ChatPanel(
         textFieldPlaceHolderRes = task.textInputPlaceHolderRes,
         onValueChanged = { curMessage = it },
         onSendMessage = {
+          if (chatPrefs.getBoolean("haptic_on_send", false)) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          }
           onSendMessage(selectedModel, it)
           curMessage = ""
           // Hide software keyboard.
@@ -594,6 +651,7 @@ fun ChatPanel(
         },
         onAmplitudeChanged = { curAmplitude = it },
         onSkillsClicked = onSkillClicked,
+        onMcpClicked = onMcpClicked,
         onPickedImagesChanged = { pickedImagesCount = it.size },
         onPickedAudioClipsChanged = { pickedAudioClipsCount = it.size },
         showPromptTemplatesInMenu = false,
@@ -636,4 +694,99 @@ private suspend fun scrollToBottom(listState: LazyListState, animate: Boolean = 
       listState.scrollToItem(itemCount - 1, scrollOffset = 1000000)
     }
   }
+}
+
+@Composable
+private fun InitializingDotsRow() {
+  val baseColor = MaterialTheme.colorScheme.onSurface
+  val palette =
+    listOf(
+      baseColor.copy(alpha = 0.95f),
+      baseColor.copy(alpha = 0.55f),
+      baseColor.copy(alpha = 0.30f),
+    )
+  val transition = rememberInfiniteTransition(label = "init_dots")
+  val colorPhase by
+    transition.animateFloat(
+      initialValue = 0f,
+      targetValue = 1f,
+      animationSpec =
+        infiniteRepeatable(
+          animation = tween(durationMillis = 2200, easing = LinearEasing),
+          repeatMode = RepeatMode.Restart,
+        ),
+      label = "init_dots_color",
+    )
+
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    repeat(4) { index ->
+      val scale by
+        transition.animateFloat(
+          initialValue = 0.45f,
+          targetValue = 1f,
+          animationSpec =
+            infiniteRepeatable(
+              animation = tween(
+                durationMillis = 560,
+                delayMillis = index * 130,
+                easing = FastOutSlowInEasing,
+              ),
+              repeatMode = RepeatMode.Reverse,
+            ),
+          label = "init_dot_scale_$index",
+        )
+      val dotColor = cyclePaletteColor(palette, colorPhase + index * 0.12f)
+      Box(
+        modifier =
+          Modifier.size(12.dp)
+            .graphicsLayer {
+              scaleX = scale
+              scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(dotColor)
+      )
+    }
+  }
+}
+
+@Composable
+private fun InitializingPixelText(text: String, style: TextStyle) {
+  val baseColor = MaterialTheme.colorScheme.onSurface
+  val palette =
+    listOf(
+      baseColor.copy(alpha = 0.95f),
+      baseColor.copy(alpha = 0.65f),
+      baseColor.copy(alpha = 0.40f),
+    )
+  val transition = rememberInfiniteTransition(label = "init_text")
+  val phase by
+    transition.animateFloat(
+      initialValue = 0f,
+      targetValue = 1f,
+      animationSpec =
+        infiniteRepeatable(
+          animation = tween(durationMillis = 2200, easing = LinearEasing),
+          repeatMode = RepeatMode.Restart,
+        ),
+      label = "init_text_color",
+    )
+
+  val annotated = buildAnnotatedString {
+    text.forEachIndexed { index, ch ->
+      withStyle(SpanStyle(color = cyclePaletteColor(palette, phase + index * 0.07f))) {
+        append(ch)
+      }
+    }
+  }
+
+  Text(text = annotated, style = style, textAlign = TextAlign.Center)
+}
+
+private fun cyclePaletteColor(palette: List<Color>, rawPhase: Float): Color {
+  val size = palette.size
+  val normalized = ((rawPhase % 1f) + 1f) % 1f * size
+  val idx = normalized.toInt()
+  val fraction = normalized - idx
+  return lerp(palette[idx % size], palette[(idx + 1) % size], fraction)
 }
