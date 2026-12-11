@@ -1,12 +1,45 @@
 #include "LLMInference.h"
 #include <jni.h>
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, jstring nativeLibDir) {
+    if (nativeLibDir == nullptr) {
+        ggml_backend_load_all();
+        return;
+    }
+    const char* dirCstr = env->GetStringUTFChars(nativeLibDir, nullptr);
+    if (dirCstr != nullptr) {
+        ggml_backend_load_all_from_path(dirCstr);
+        env->ReleaseStringUTFChars(nativeLibDir, dirCstr);
+    }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_jegly_offlineLLM_smollm_SmolLM_getGpuDeviceName(JNIEnv* env, jobject thiz) {
+    ggml_backend_dev_t dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
+    if (dev == nullptr) {
+        dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU);
+    }
+    if (dev != nullptr) {
+        const char* desc = ggml_backend_dev_description(dev);
+        if (desc != nullptr && desc[0] != '\0') {
+            return env->NewStringUTF(desc);
+        }
+        const char* name = ggml_backend_dev_name(dev);
+        if (name != nullptr) {
+            return env->NewStringUTF(name);
+        }
+    }
+    return env->NewStringUTF("");
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_loadModel(JNIEnv* env, jobject thiz, jstring modelPath, jfloat minP,
                                             jfloat temperature, jfloat topP, jint topK, jfloat repeatPenalty,
                                             jboolean storeChats, jlong contextSize,
                                             jstring chatTemplate, jint nThreads, jboolean useMmap, jboolean useMlock,
-                                            jint nThreadsBatch, jboolean kvCacheQ8, jboolean enableSpeculativeDecoding) {
+                                            jint nGpuLayers, jint nThreadsBatch, jboolean kvCacheQ8,
+                                            jboolean enableSpeculativeDecoding) {
     jboolean    isCopy           = true;
     const char* modelPathCstr    = env->GetStringUTFChars(modelPath, &isCopy);
     auto*       llmInference     = new LLMInference();
@@ -15,7 +48,7 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_loadModel(JNIEnv* env, jobject thiz, jst
     try {
         llmInference->loadModel(modelPathCstr, minP, temperature, topP, topK, repeatPenalty,
                                 storeChats, contextSize, chatTemplateCstr, nThreads, useMmap, useMlock,
-                                nThreadsBatch, kvCacheQ8, enableSpeculativeDecoding);
+                                nGpuLayers, nThreadsBatch, kvCacheQ8, enableSpeculativeDecoding);
     } catch (std::exception& error) {
         env->ReleaseStringUTFChars(modelPath, modelPathCstr);
         env->ReleaseStringUTFChars(chatTemplate, chatTemplateCstr);
@@ -90,6 +123,14 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_stopCompletion(JNIEnv* env, jobject thiz, jlong modelPtr) {
     auto* llmInference = reinterpret_cast<LLMInference*>(modelPtr);
     llmInference->stopCompletion();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_jegly_offlineLLM_smollm_SmolLM_prewarmHistory(JNIEnv* env, jobject thiz, jlong modelPtr) {
+    auto* llmInference = reinterpret_cast<LLMInference*>(modelPtr);
+    if (llmInference != nullptr) {
+        llmInference->prewarmHistory();
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL

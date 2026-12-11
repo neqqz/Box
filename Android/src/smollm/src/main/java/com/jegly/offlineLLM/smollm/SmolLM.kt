@@ -29,6 +29,7 @@ class SmolLM {
         val nThreadsBatch: Int = 4,
         val useMmap: Boolean = false,
         val useMlock: Boolean = false,
+        val nGpuLayers: Int = 0,
         val kvCacheQ8: Boolean = false,
         val enableSpeculativeDecoding: Boolean = false,
     )
@@ -60,11 +61,28 @@ class SmolLM {
                 params.numThreads,
                 params.useMmap,
                 params.useMlock,
+                params.nGpuLayers,
                 params.nThreadsBatch,
                 params.kvCacheQ8,
                 params.enableSpeculativeDecoding,
             )
         }
+
+    fun loadBackends(nativeLibDir: String) {
+        initBackends(nativeLibDir)
+    }
+
+    fun getGpuDeviceInfo(): String =
+        try {
+            getGpuDeviceName()
+        } catch (_: Throwable) {
+            ""
+        }
+
+    fun prewarmHistory() {
+        verifyHandle()
+        prewarmHistory(nativePtr)
+    }
 
     /**
      * Generic method to add a message with a specific role.
@@ -144,14 +162,17 @@ class SmolLM {
         check(nativePtr != 0L) { "Model is not loaded. Call SmolLM.load() first." }
     }
 
+    private external fun initBackends(nativeLibDir: String)
+    private external fun getGpuDeviceName(): String
     private external fun loadModel(
         modelPath: String, minP: Float, temperature: Float, topP: Float, topK: Int,
         repeatPenalty: Float, storeChats: Boolean, contextSize: Long, chatTemplate: String,
-        nThreads: Int, useMmap: Boolean, useMlock: Boolean, nThreadsBatch: Int, kvCacheQ8: Boolean,
-        enableSpeculativeDecoding: Boolean
+        nThreads: Int, useMmap: Boolean, useMlock: Boolean, nGpuLayers: Int, nThreadsBatch: Int,
+        kvCacheQ8: Boolean, enableSpeculativeDecoding: Boolean
     ): Long
 
     private external fun addChatMessage(modelPtr: Long, message: String, role: String)
+    private external fun prewarmHistory(modelPtr: Long)
     private external fun getResponseGenerationSpeed(modelPtr: Long): Float
     private external fun getContextSizeUsed(modelPtr: Long): Int
     private external fun close(modelPtr: Long)

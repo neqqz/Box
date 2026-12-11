@@ -998,6 +998,20 @@ private fun PrefSwitchRow(
 private fun ChatVoicePrefsSection(context: Context) {
   val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    PrefSwitchRow(
+      prefs,
+      "voice_reply_realtime",
+      false,
+      "Real-time voice reply",
+      "Speak each sentence of the AI's reply as it is generated rather than waiting for the full response. Works best with shorter answers.",
+    )
+    PrefSwitchRow(
+      prefs,
+      "in_app_tts_only",
+      false,
+      "In-app TTS only",
+      "Never use the system TTS engine for voice replies. Prevents issues with third-party TTS apps (SherpaTTS, offline Translator). Requires a model loaded in the Voice tab.",
+    )
     PrefSwitchRow(prefs, "keep_screen_on", false, "Keep screen on in chat", "Prevent the screen from sleeping while AI Chat is open.")
     PrefSwitchRow(prefs, "haptic_on_send", false, "Haptic feedback on send", "Vibrate briefly when a message is sent.")
     PrefSwitchRow(prefs, "confirm_before_clear", true, "Confirm before clearing chat", "Show a confirmation dialog before the reset button clears the conversation.")

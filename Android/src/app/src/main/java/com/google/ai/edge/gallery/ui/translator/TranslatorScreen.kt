@@ -111,7 +111,7 @@ fun TranslatorScreen(viewModel: TranslatorViewModel = hiltViewModel()) {
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
       Text("Auto-speak translations", style = MaterialTheme.typography.bodyMedium)
-      Switch(checked = uiState.autoSpeak, onCheckedChange = { viewModel.setAutoSpeak(it) })
+      Switch(checked = uiState.autoSpeak, onCheckedChange = { viewModel.setAutoSpeak(it, context) })
     }
 
     OutlinedTextField(

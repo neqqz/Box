@@ -15,7 +15,8 @@ void
 LLMInference::loadModel(const char *model_path, float minP, float temperature, float topP, int topK,
                         float repeatPenalty, bool storeChats, long contextSize,
                         const char *chatTemplate, int nThreads, bool useMmap, bool useMlock,
-                        int nThreadsBatch, bool kvCacheQ8, bool enableSpeculativeDecoding) {
+                        int nGpuLayers, int nThreadsBatch, bool kvCacheQ8,
+                        bool enableSpeculativeDecoding) {
     LOGi("loading model with"
          "\n\tmodel_path = %s"
          "\n\tminP = %f"
@@ -26,19 +27,24 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
          "\n\tstoreChats = %d"
          "\n\tcontextSize = %li"
          "\n\tnThreads = %d"
+         "\n\tnGpuLayers = %d"
          "\n\tnThreadsBatch = %d"
          "\n\tuseMmap = %d"
          "\n\tuseMlock = %d"
          "\n\tkvCacheQ8 = %d"
          "\n\tenableSpeculativeDecoding = %d",
          model_path, minP, temperature, topP, topK, repeatPenalty, storeChats, contextSize,
-         nThreads, nThreadsBatch, useMmap, useMlock, kvCacheQ8, enableSpeculativeDecoding);
+         nThreads, nGpuLayers, nThreadsBatch, useMmap, useMlock, kvCacheQ8,
+         enableSpeculativeDecoding);
 
-    ggml_backend_load_all();
+    if (ggml_backend_dev_count() == 0) {
+        ggml_backend_load_all();
+    }
 
     llama_model_params model_params = llama_model_default_params();
     model_params.use_mmap = useMmap;
     model_params.use_mlock = useMlock;
+    model_params.n_gpu_layers = nGpuLayers;
     _model = llama_model_load_from_file(model_path, model_params);
     if (!_model) {
         LOGe("failed to load model from %s", model_path);
@@ -131,6 +137,57 @@ LLMInference::addChatMessage(const char *message, const char *role) {
         actualRole = _assistantRole.c_str();
     }
     _messages.push_back({strdup(actualRole), strdup(message)});
+}
+
+void
+LLMInference::prewarmHistory() {
+    if (_model == nullptr || _ctx == nullptr || _messages.empty()) {
+        return;
+    }
+    int new_len = llama_chat_apply_template(
+        _chatTemplate,
+        _messages.data(),
+        _messages.size(),
+        false,
+        _formattedMessages.data(),
+        _formattedMessages.size()
+    );
+    if (new_len > (int)_formattedMessages.size()) {
+        _formattedMessages.resize(new_len);
+        new_len = llama_chat_apply_template(
+            _chatTemplate,
+            _messages.data(),
+            _messages.size(),
+            false,
+            _formattedMessages.data(),
+            _formattedMessages.size()
+        );
+    }
+    if (new_len <= 0) {
+        return;
+    }
+    std::string formatted(_formattedMessages.begin(), _formattedMessages.begin() + new_len);
+    std::vector<llama_token> tokens = common_tokenize(llama_model_get_vocab(_model), formatted, true, true);
+    if (tokens.empty()) {
+        return;
+    }
+    int n_ctx = (int)llama_n_ctx(_ctx);
+    if ((int)tokens.size() >= n_ctx) {
+        tokens.resize(std::max(1, n_ctx - 1));
+    }
+    llama_memory_clear(llama_get_memory(_ctx), false);
+    const int n_batch = (int)llama_n_batch(_ctx);
+    for (int offset = 0; offset < (int)tokens.size(); offset += n_batch) {
+        int count = std::min(n_batch, (int)tokens.size() - offset);
+        llama_batch batch = llama_batch_get_one(tokens.data() + offset, count);
+        if (llama_decode(_ctx, batch) != 0) {
+            LOGe("prewarmHistory() llama_decode failed");
+            return;
+        }
+    }
+    _historyTokens = tokens;
+    _nCtxUsed = (int)tokens.size();
+    LOGi("prewarmHistory() warmed %d tokens", _nCtxUsed);
 }
 
 void

@@ -64,6 +64,7 @@ data class TranslatorUiState(
   val statusMessage: String = "",
   val isTranslating: Boolean = false,
   val autoSpeak: Boolean = true,
+  val autoMode: Boolean = false,
 )
 
 @HiltViewModel
@@ -80,7 +81,9 @@ class TranslatorViewModel @Inject constructor() : ViewModel() {
     val codeB = prefs.getString("translator_lang_b", "es") ?: "es"
     val langA = SUPPORTED_TRANSLATOR_LANGUAGES.find { it.code == codeA } ?: SUPPORTED_TRANSLATOR_LANGUAGES[0]
     val langB = SUPPORTED_TRANSLATOR_LANGUAGES.find { it.code == codeB } ?: SUPPORTED_TRANSLATOR_LANGUAGES[1]
-    _uiState.update { it.copy(langA = langA, langB = langB) }
+    val speak = prefs.getBoolean("translator_speak", true)
+    val auto = prefs.getBoolean("translator_auto", false)
+    _uiState.update { it.copy(langA = langA, langB = langB, autoSpeak = speak, autoMode = auto) }
   }
 
   fun setLanguage(context: Context, side: TranslatorTurnSide, language: TranslatorLanguage) {
@@ -98,8 +101,26 @@ class TranslatorViewModel @Inject constructor() : ViewModel() {
     setLanguage(context, TranslatorTurnSide.B, current.langA)
   }
 
-  fun setAutoSpeak(enabled: Boolean) {
+  fun setAutoSpeak(enabled: Boolean, context: Context? = null) {
     _uiState.update { it.copy(autoSpeak = enabled) }
+    context?.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+      ?.edit()?.putBoolean("translator_speak", enabled)?.apply()
+    if (!enabled) {
+      try {
+        tts?.stop()
+      } catch (_: Throwable) {}
+    }
+  }
+
+  fun setAutoMode(context: Context, enabled: Boolean) {
+    _uiState.update { it.copy(autoMode = enabled) }
+    context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+      .edit().putBoolean("translator_auto", enabled).apply()
+    if (!enabled) {
+      try {
+        tts?.stop()
+      } catch (_: Throwable) {}
+    }
   }
 
   fun clearTurns() {

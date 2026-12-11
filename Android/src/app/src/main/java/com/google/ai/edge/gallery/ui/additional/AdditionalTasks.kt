@@ -6,11 +6,6 @@ import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -19,66 +14,27 @@ import androidx.compose.material.icons.outlined.CropRotate
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.customtasks.common.CustomTask
+import com.google.ai.edge.gallery.customtasks.common.CustomTaskData
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Category
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.ModelDataFile
 import com.google.ai.edge.gallery.data.Task
+import com.google.ai.edge.gallery.engine.BoxTtsEngine
 import com.google.ai.edge.gallery.ui.imagetools.ImageProcessingScreen
+import com.google.ai.edge.gallery.ui.tts.TtsScreen
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
-
-@Composable
-private fun PromptTaskPlaceholderScreen(
-  title: String,
-  hint: String,
-  buttonLabel: String,
-) {
-  var prompt by remember { mutableStateOf("") }
-  var status by remember { mutableStateOf("") }
-
-  Column(
-    modifier = Modifier.fillMaxSize().padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Text(title, style = MaterialTheme.typography.titleMedium)
-    OutlinedTextField(
-      value = prompt,
-      onValueChange = { prompt = it },
-      modifier = Modifier.fillMaxWidth(),
-      label = { Text(hint) },
-    )
-    Button(
-      onClick = { status = "Model ready — $buttonLabel queued for '$prompt'" },
-      enabled = prompt.isNotBlank(),
-    ) {
-      Text(buttonLabel)
-    }
-    if (status.isNotEmpty()) {
-      Card(modifier = Modifier.fillMaxWidth()) {
-        Text(status, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
-      }
-    }
-  }
-}
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 private fun simpleModel(name: String, info: String, sizeBytes: Long = 0L): Model = Model(
   name = name,
@@ -98,10 +54,20 @@ class BoxAssistTask @Inject constructor() : CustomTask {
     shortDescription = "Spoken camera assistance",
     models = mutableListOf(simpleModel("Box Assist", "Live, Reading, and Describe spoken camera assistance.")),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      model.instance = initBoxAssistEngine(context, model)
+      onDone("")
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? BoxAssistEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("Box Assist", "Ask about camera view or text", "Describe / Read Aloud")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    BoxAssistScreen(selectedModel)
   }
 }
 
@@ -133,10 +99,25 @@ class BonsaiTask @Inject constructor() : CustomTask {
       )
     ),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      val res = initDiffusionGraphEngine(context, model, "bonsai")
+      res.onSuccess {
+        model.instance = it
+        onDone("")
+      }.onFailure {
+        onDone(it.message ?: "Failed to load Bonsai GPU model")
+      }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? DiffusionGraphEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("Bonsai Image 4B", "Describe image to generate", "Generate 512×512")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    DiffusionTaskScreen(selectedModel, "Bonsai Image 4B", 512, 4)
   }
 }
 
@@ -174,10 +155,25 @@ class FluxKleinTask @Inject constructor() : CustomTask {
       )
     ),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      val res = initDiffusionGraphEngine(context, model)
+      res.onSuccess {
+        model.instance = it
+        onDone("")
+      }.onFailure {
+        onDone(it.message ?: "Failed to load FLUX.2 klein GPU model")
+      }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? DiffusionGraphEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("FLUX.2 klein 4B", "Describe image to generate", "Generate 256×256")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    DiffusionTaskScreen(selectedModel, "FLUX.2 klein 4B", 256, 4)
   }
 }
 
@@ -191,10 +187,25 @@ class IrisTask @Inject constructor() : CustomTask {
     shortDescription = "iris-3b on-device text-to-image",
     models = mutableListOf(simpleModel("iris-3b Turbo", "768×768, 4 steps (~13.7 GB).", 13_700_000_000L)),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      val res = initDiffusionGraphEngine(context, model)
+      res.onSuccess {
+        model.instance = it
+        onDone("")
+      }.onFailure {
+        onDone(it.message ?: "Failed to load iris-3b GPU model")
+      }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? DiffusionGraphEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("iris-3b Turbo", "Describe image to generate", "Generate 768×768")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    DiffusionTaskScreen(selectedModel, "iris-3b Turbo", 768, 4)
   }
 }
 
@@ -208,10 +219,25 @@ class ZImageTask @Inject constructor() : CustomTask {
     shortDescription = "Z-Image on-device text-to-image",
     models = mutableListOf(simpleModel("Z-Image-Turbo 6B", "256×256, 9 steps (~10.6 GB).", 10_600_000_000L)),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      val res = initDiffusionGraphEngine(context, model, "zimage")
+      res.onSuccess {
+        model.instance = it
+        onDone("")
+      }.onFailure {
+        onDone(it.message ?: "Failed to load Z-Image GPU model")
+      }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? DiffusionGraphEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("Z-Image-Turbo 6B", "Describe image to generate", "Generate 256×256")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    DiffusionTaskScreen(selectedModel, "Z-Image-Turbo 6B", 256, 9)
   }
 }
 
@@ -278,10 +304,27 @@ class SenseVoiceTask @Inject constructor() : CustomTask {
     shortDescription = "Fast multilingual speech-to-text",
     models = mutableListOf(simpleModel("SenseVoice Small", "Fast offline multilingual ASR.")),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      val engine = SenseVoiceEngine()
+      val dir = File(model.getPath(context)).let { if (it.isDirectory) it else it.parentFile }
+      val ok = dir != null && engine.loadModel(dir)
+      if (ok) {
+        model.instance = engine
+        onDone("")
+      } else {
+        onDone("Failed to load SenseVoice model")
+      }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? SenseVoiceEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("SenseVoice", "Audio transcription status", "Start Recognition")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    SenseVoiceScreen(selectedModel)
   }
 }
 
@@ -311,10 +354,24 @@ class SoundGenTask @Inject constructor() : CustomTask {
       )
     ),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      initSoundGenEngine(context, model)
+        .onSuccess {
+          model.instance = it
+          onDone("")
+        }
+        .onFailure { onDone(it.message ?: "Failed to load SoundGen GPU model") }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? SoundGenEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("SoundGen", "Describe sound or music", "Generate Audio")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    SoundGenScreen(selectedModel, "SoundGen", 15f)
   }
 }
 
@@ -344,10 +401,24 @@ class SoundGenHdTask @Inject constructor() : CustomTask {
       )
     ),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      initSoundGenEngine(context, model)
+        .onSuccess {
+          model.instance = it
+          onDone("")
+        }
+        .onFailure { onDone(it.message ?: "Failed to load SoundGen HD GPU model") }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? SoundGenEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("SoundGen HD", "Describe sound or music", "Generate HD Audio")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    SoundGenScreen(selectedModel, "SoundGen HD", 24f)
   }
 }
 
@@ -377,10 +448,24 @@ class SoundGenHdLongTask @Inject constructor() : CustomTask {
       )
     ),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      initSoundGenEngine(context, model)
+        .onSuccess {
+          model.instance = it
+          onDone("")
+        }
+        .onFailure { onDone(it.message ?: "Failed to load SoundGen HD Long GPU model") }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? SoundGenEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("SoundGen HD Long", "Describe sound or music", "Generate Long HD Audio")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    SoundGenScreen(selectedModel, "SoundGen HD Long", 180f)
   }
 }
 
@@ -394,10 +479,31 @@ class SupertonicTask @Inject constructor() : CustomTask {
     shortDescription = "Fast multilingual text-to-speech",
     models = mutableListOf(simpleModel("Supertonic 66M", "Fast multilingual offline TTS.")),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      val engine = BoxTtsEngine()
+      val modelFile = File(model.getPath(context))
+      val ok = engine.loadModel(
+        context = context,
+        modelDir = modelFile.parent ?: "",
+        modelName = modelFile.name,
+      )
+      if (ok) {
+        model.instance = engine
+        onDone("")
+      } else {
+        onDone("Failed to load Supertonic TTS model")
+      }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? BoxTtsEngine)?.release()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    PromptTaskPlaceholderScreen("Supertonic TTS", "Enter text to synthesize", "Speak")
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    TtsScreen(selectedModel)
   }
 }
 

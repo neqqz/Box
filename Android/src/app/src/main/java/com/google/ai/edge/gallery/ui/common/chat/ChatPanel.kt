@@ -219,20 +219,54 @@ fun ChatPanel(
     }
   }
   var prevInProgress by remember { mutableStateOf(false) }
-  LaunchedEffect(uiState.inProgress) {
+  var spokenLength by remember { mutableIntStateOf(0) }
+  LaunchedEffect(uiState.inProgress, messages.lastOrNull()) {
+    val prefs = context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+    val voiceReply = prefs.getBoolean("voice_reply_enabled", false)
+    val inAppTtsOnly = prefs.getBoolean("in_app_tts_only", false)
+    val realtimeVoice = prefs.getBoolean("voice_reply_realtime", false)
+
+    if (uiState.inProgress && !prevInProgress) {
+      spokenLength = 0
+    }
     val finished = prevInProgress && !uiState.inProgress
     prevInProgress = uiState.inProgress
-    if (finished && ttsReady) {
-      val voiceReply = context
-        .getSharedPreferences("box_settings", Context.MODE_PRIVATE)
-        .getBoolean("voice_reply_enabled", false)
-      val replyText = (messages.lastOrNull() as? ChatMessageText)
-        ?.takeIf { it.side == ChatSide.AGENT }
-        ?.content
-        ?.trim()
-      if (voiceReply && !replyText.isNullOrEmpty()) {
-        tts?.speak(replyText, TextToSpeech.QUEUE_FLUSH, null, "box_chat_${System.currentTimeMillis()}")
+
+    if (!ttsReady || !voiceReply || inAppTtsOnly) {
+      if (finished) spokenLength = 0
+      return@LaunchedEffect
+    }
+
+    val replyText = (messages.lastOrNull() as? ChatMessageText)
+      ?.takeIf { it.side == ChatSide.AGENT }
+      ?.content
+      ?.trim()
+      .orEmpty()
+
+    if (realtimeVoice && uiState.inProgress && replyText.length > spokenLength) {
+      val remaining = replyText.substring(spokenLength)
+      val sentenceEnd = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '\n'))
+      if (sentenceEnd >= 0) {
+        val chunk = remaining.substring(0, sentenceEnd + 1).trim()
+        if (chunk.isNotEmpty()) {
+          val mode = if (spokenLength == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+          tts?.speak(chunk, mode, null, "box_chat_rt_${System.currentTimeMillis()}")
+        }
+        spokenLength += sentenceEnd + 1
       }
+    } else if (finished && replyText.isNotEmpty()) {
+      val tail = if (realtimeVoice && spokenLength > 0 && spokenLength < replyText.length) {
+        replyText.substring(spokenLength).trim()
+      } else if (!realtimeVoice || spokenLength == 0) {
+        replyText
+      } else {
+        ""
+      }
+      if (tail.isNotEmpty()) {
+        val mode = if (realtimeVoice && spokenLength > 0) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
+        tts?.speak(tail, mode, null, "box_chat_${System.currentTimeMillis()}")
+      }
+      spokenLength = 0
     }
   }
 

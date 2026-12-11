@@ -3,6 +3,7 @@ package com.google.ai.edge.gallery.runtime
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import com.google.ai.edge.gallery.data.Accelerator
 import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.DEFAULT_TEMPERATURE
 import com.google.ai.edge.gallery.data.DEFAULT_TOPK
@@ -59,16 +60,27 @@ object LlamaCppModelHelper : LlmModelHelper {
         val useMmap = prefs.getBoolean("llama_use_mmap", false)
         val useMlock = prefs.getBoolean("llama_use_mlock", false)
         val kvCacheQ8 = prefs.getBoolean("llama_kv_cache_q8", false)
+        val restoreMemory = prefs.getBoolean("chat_restore_memory", true)
+        val accelerator = model.getStringConfigValue(
+            key = ConfigKeys.ACCELERATOR, defaultValue = Accelerator.CPU.label
+        )
+        val nGpuLayers = if (accelerator == Accelerator.GPU.label) {
+            prefs.getInt("llama_gpu_layers", 99)
+        } else {
+            0
+        }
 
         val modelPath = model.getPath(context = context)
+        val engine = LlamaCppEngine()
+        engines[model.name] = engine
+        engine.loadBackends(context.applicationInfo.nativeLibraryDir)
+        val gpuDevice = if (nGpuLayers > 0) engine.getGpuDeviceInfo() else ""
         Log.d(
             TAG,
             "Initializing llama.cpp engine for: $modelPath " +
-                "(threads=$numThreads/$availableProcessors, contextSize=${contextSize ?: "auto<=4096"}, mmap=$useMmap, mlock=$useMlock, q8kv=$kvCacheQ8)"
+                "(threads=$numThreads/$availableProcessors, contextSize=${contextSize ?: "auto<=4096"}, " +
+                "nGpuLayers=$nGpuLayers, gpuDevice='${gpuDevice.ifEmpty { "none" }}', mmap=$useMmap, mlock=$useMlock, q8kv=$kvCacheQ8)"
         )
-
-        val engine = LlamaCppEngine()
-        engines[model.name] = engine
 
         val params = SmolLM.InferenceParams(
             temperature = temperature,
@@ -79,6 +91,7 @@ object LlamaCppModelHelper : LlmModelHelper {
             nThreadsBatch = availableProcessors,
             useMmap = useMmap,
             useMlock = useMlock,
+            nGpuLayers = nGpuLayers,
             kvCacheQ8 = kvCacheQ8,
             enableSpeculativeDecoding = enableSpeculativeDecoding,
         )
@@ -88,6 +101,7 @@ object LlamaCppModelHelper : LlmModelHelper {
             modelPath = modelPath,
             params = params,
             systemPrompt = savedSystemPrompt,
+            prewarm = restoreMemory,
             onSuccess = {
                 // Store a marker so the ViewModel knows the model is ready
                 model.instance = engine
