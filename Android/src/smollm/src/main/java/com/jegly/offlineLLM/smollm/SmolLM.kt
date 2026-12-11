@@ -29,23 +29,30 @@ class SmolLM {
         val nThreadsBatch: Int = 4,
         val useMmap: Boolean = false,
         val useMlock: Boolean = false,
+        val nGpuLayers: Int = 0,
         val kvCacheQ8: Boolean = false,
         val enableSpeculativeDecoding: Boolean = false,
     )
 
     object DefaultParams {
         const val CONTEXT_SIZE: Long = 2048L
-        const val MAX_AUTO_CONTEXT_SIZE: Long = 4096L
         const val CHAT_TEMPLATE: String =
             "{% for message in messages %}{% if loop.first and messages[0]['role'] != 'system' %}{{ '<|im_start|>system You are a helpful AI assistant.<|im_end|> ' }}{% endif %}{{'<|im_start|>' + message['role'] + ' ' + message['content'] + '<|im_end|>' + ' '}}{% endfor %}{% if add_generation_prompt %}{{ '<|im_start|>assistant ' }}{% endif %}"
     }
+
+    /** Registers ggml backend plugins (CPU variants, Vulkan) from the app's native lib dir. Once per process. */
+    fun loadBackends(nativeLibDir: String) = initBackends(nativeLibDir)
+
+    fun getGpuDeviceInfo(): String = try { getGpuDeviceName() } catch (_: Throwable) { "" }
 
     suspend fun load(modelPath: String, params: InferenceParams = InferenceParams()) =
         withContext(Dispatchers.IO) {
             val ggufReader = GGUFReader()
             ggufReader.load(modelPath)
             val modelContextSize = ggufReader.getContextSize() ?: DefaultParams.CONTEXT_SIZE
-            val autoContextSize = modelContextSize.coerceAtMost(DefaultParams.MAX_AUTO_CONTEXT_SIZE)
+            // Models over 2 GB get a 4K auto context, smaller ones up to 8K (RAM headroom).
+            val autoCap = if (java.io.File(modelPath).length() > 2_147_483_648L) 4096L else 8192L
+            val autoContextSize = modelContextSize.coerceAtMost(autoCap)
             val modelChatTemplate = ggufReader.getChatTemplate() ?: DefaultParams.CHAT_TEMPLATE
             nativePtr = loadModel(
                 modelPath,
@@ -60,6 +67,7 @@ class SmolLM {
                 params.numThreads,
                 params.useMmap,
                 params.useMlock,
+                params.nGpuLayers,
                 params.nThreadsBatch,
                 params.kvCacheQ8,
                 params.enableSpeculativeDecoding,
@@ -138,6 +146,12 @@ class SmolLM {
         resetConversation(nativePtr)
     }
 
+    /** Decodes the chat history added so far into the KV cache, so the first send only processes the new turn. */
+    fun prewarmHistory() {
+        verifyHandle()
+        prewarmHistory(nativePtr)
+    }
+
     fun isLoaded(): Boolean = nativePtr != 0L
 
     private fun verifyHandle() {
@@ -147,9 +161,13 @@ class SmolLM {
     private external fun loadModel(
         modelPath: String, minP: Float, temperature: Float, topP: Float, topK: Int,
         repeatPenalty: Float, storeChats: Boolean, contextSize: Long, chatTemplate: String,
-        nThreads: Int, useMmap: Boolean, useMlock: Boolean, nThreadsBatch: Int, kvCacheQ8: Boolean,
-        enableSpeculativeDecoding: Boolean
+        nThreads: Int, useMmap: Boolean, useMlock: Boolean, nGpuLayers: Int, nThreadsBatch: Int,
+        kvCacheQ8: Boolean, enableSpeculativeDecoding: Boolean
     ): Long
+
+    private external fun initBackends(nativeLibDir: String)
+    private external fun getGpuDeviceName(): String
+    private external fun prewarmHistory(modelPtr: Long)
 
     private external fun addChatMessage(modelPtr: Long, message: String, role: String)
     private external fun getResponseGenerationSpeed(modelPtr: Long): Float

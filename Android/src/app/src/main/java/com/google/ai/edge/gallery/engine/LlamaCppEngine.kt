@@ -57,6 +57,10 @@ class LlamaCppEngine {
         val contextLengthUsed: Int,
     )
 
+    fun loadBackends(nativeLibDir: String) = instance.loadBackends(nativeLibDir)
+
+    fun gpuDeviceName(): String = instance.getGpuDeviceInfo()
+
     fun loadModel(
         modelPath: String,
         params: SmolLM.InferenceParams = SmolLM.InferenceParams(),
@@ -83,6 +87,9 @@ class LlamaCppEngine {
 
                     for ((role, content) in conversationHistory) {
                         instance.addChatMessage(role, content)
+                    }
+                    if (conversationHistory.isNotEmpty()) {
+                        instance.prewarmHistory()
                     }
 
                     withContext(Dispatchers.Main) {

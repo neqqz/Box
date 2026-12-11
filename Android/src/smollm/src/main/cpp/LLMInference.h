@@ -13,10 +13,11 @@ class LLMInference {
 public:
     void loadModel(const char *model_path, float minP, float temperature, float topP, int topK,
                    float repeatPenalty, bool storeChats, long contextSize, const char *chatTemplate,
-                   int nThreads, bool useMmap, bool useMlock, int nThreadsBatch, bool kvCacheQ8,
-                   bool enableSpeculativeDecoding);
+                   int nThreads, bool useMmap, bool useMlock, int nGpuLayers, int nThreadsBatch,
+                   bool kvCacheQ8, bool enableSpeculativeDecoding);
     void addChatMessage(const char *message, const char *role);
     void resetConversation();
+    void prewarmHistory();
     float getResponseGenerationTime() const;
     int getContextSizeUsed() const;
     void startCompletion(const char *query);
@@ -50,10 +51,14 @@ private:
     int _responseNumTokens = 0;
     bool _isFirstToken = true;
     int _nCtxUsed = 0;
+    // Length of the chat-template text already decoded into the KV cache.
+    int _prevLen = 0;
 
     llama_batch g_batch;
 
     std::string _emitToken(llama_token token);
+    int _applyTemplate(bool addAssistant);
+    void _endTurn();
     static bool _isValidUtf8(const char *response);
 };
 
