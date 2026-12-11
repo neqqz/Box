@@ -342,10 +342,10 @@ class MlKitVisionTask @Inject constructor() : CustomTask {
     label = "Nano & ML Kit Vision",
     category = Category.LLM,
     icon = Icons.Outlined.CenterFocusStrong,
-    description = "On-device OCR text recognition, barcode scanning, and image labeling via ML Kit.",
-    shortDescription = "ML Kit OCR, Barcode & Labels",
+    description = "On-device Gemini Nano image description plus ML Kit OCR, barcodes, labels, faces, and pose detection.",
+    shortDescription = "Gemini Nano & ML Kit Vision",
     models = mutableListOf(
-      bundledModel("ML Kit Vision (Bundled)", "Offline OCR, Barcode, and Image Labeling.", "mlkit", "mlkit", 0L)
+      bundledModel("Nano & ML Kit Vision (Bundled)", "Gemini Nano + ML Kit OCR, Barcodes, Labels, Faces, Pose.", "mlkit", "mlkit", 0L)
     ),
   )
 
@@ -358,13 +358,28 @@ class MlKitVisionTask @Inject constructor() : CustomTask {
 
   @Composable
   override fun MainScreen(data: Any) {
-    ImageProcessingScreen("Scan Text, Barcodes & Labels") { _, bmp ->
+    ImageProcessingScreen("Analyze with Nano & ML Kit") { _, bmp ->
+      val nano = MlKitVisionHelper.describeWithGeminiNano(bmp)
       val text = MlKitVisionHelper.recognizeText(bmp)
       val barcodes = MlKitVisionHelper.scanBarcodes(bmp)
       val labels = MlKitVisionHelper.labelImage(bmp)
+      val faces = MlKitVisionHelper.detectFaces(bmp)
+      val poseLandmarks = MlKitVisionHelper.detectPoseLandmarksCount(bmp)
       val summary = buildString {
-        appendLine("=== Labels ===")
-        labels.forEach { appendLine("• ${it.label} (${"%.0f".format(it.score * 100)}%)") }
+        appendLine("=== Gemini Nano ===")
+        appendLine(nano)
+        if (labels.isNotEmpty()) {
+          appendLine("\n=== Labels ===")
+          labels.forEach { appendLine("• ${it.label} (${"%.0f".format(it.score * 100)}%)") }
+        }
+        if (faces.isNotEmpty()) {
+          appendLine("\n=== Faces (${faces.size}) ===")
+          faces.forEach { appendLine("• $it") }
+        }
+        if (poseLandmarks > 0) {
+          appendLine("\n=== Pose ===")
+          appendLine("• Detected $poseLandmarks body landmarks")
+        }
         if (barcodes.isNotEmpty()) {
           appendLine("\n=== Barcodes ===")
           barcodes.forEach { appendLine("• $it") }

@@ -441,6 +441,17 @@ fun getTextFieldDisplayValue(valueType: ValueType, value: Float): String {
   }
 }
 
+private fun getSliderFloatValue(
+  config: NumberSliderConfig,
+  values: SnapshotStateMap<String, Any>,
+): Float {
+  return when (val raw = values[config.key.label]) {
+    is Number -> raw.toFloat()
+    is String -> raw.toFloatOrNull() ?: config.defaultValue
+    else -> config.defaultValue
+  }
+}
+
 /**
  * Composable function to display a number slider with an associated text input field.
  *
@@ -465,17 +476,12 @@ fun NumberSliderRow(config: NumberSliderConfig, values: SnapshotStateMap<String,
       // value or out of the slider range, temporary while user is still editing the text.
       var textFieldDisplayValue by remember {
         mutableStateOf(
-          getTextFieldDisplayValue(config.valueType, values[config.key.label] as Float)
+          getTextFieldDisplayValue(config.valueType, getSliderFloatValue(config, values))
         )
       }
 
       // Number slider.
-      val sliderValue =
-        try {
-          values[config.key.label] as Float
-        } catch (e: Exception) {
-          0f
-        }
+      val sliderValue = getSliderFloatValue(config, values)
 
       Text(
         text = getTextFieldDisplayValue(config.valueType, config.sliderMin),
@@ -505,7 +511,7 @@ fun NumberSliderRow(config: NumberSliderConfig, values: SnapshotStateMap<String,
             // When leaving focus, display the internal value so that any invalid value is cleared.
             if (!isFocused) {
               textFieldDisplayValue =
-                getTextFieldDisplayValue(config.valueType, values[config.key.label] as Float)
+                getTextFieldDisplayValue(config.valueType, getSliderFloatValue(config, values))
             }
           },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -540,12 +546,7 @@ fun NumberSliderRow(config: NumberSliderConfig, values: SnapshotStateMap<String,
     }
 
     if (config.key == ConfigKeys.MAX_TOKENS) {
-      val sliderValue =
-        try {
-          values[config.key.label] as Float
-        } catch (e: Exception) {
-          0f
-        }
+      val sliderValue = getSliderFloatValue(config, values)
       if (sliderValue >= 10000f) {
         Text(
           text = stringResource(R.string.max_tokens_warning_message),
@@ -823,7 +824,11 @@ fun applySavedModelDefaults(context: Context, model: Model) {
       val key = config.key.label
       if (obj.has(key)) {
         val rawVal = obj.get(key)
-        updated[key] = convertValueToTargetType(value = rawVal, valueType = config.valueType)
+        val targetType = if (config is NumberSliderConfig) ValueType.FLOAT else config.valueType
+        val converted = convertValueToTargetType(value = rawVal, valueType = targetType)
+        if (targetType == ValueType.STRING || converted !is String) {
+          updated[key] = converted
+        }
       }
     }
     model.configValues = updated

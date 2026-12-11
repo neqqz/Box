@@ -2,10 +2,7 @@ package com.google.ai.edge.gallery.ui.additional
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
+import android.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -31,10 +28,14 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.tensorflow.lite.Interpreter
 
 private fun simpleModel(name: String, info: String, sizeBytes: Long = 0L): Model = Model(
   name = name,
@@ -262,10 +263,33 @@ class DewarpTask @Inject constructor() : CustomTask {
       )
     ),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    coroutineScope.launch(Dispatchers.Default) {
+      try {
+        val file = File(model.getPath(context))
+        if (!file.exists()) {
+          onDone("DewarpNet model file not found: ${file.absolutePath}")
+          return@launch
+        }
+        val interp = Interpreter(file, Interpreter.Options().apply { numThreads = 4 })
+        model.instance = interp
+        onDone("")
+      } catch (t: Throwable) {
+        onDone(t.message ?: "Failed to load DewarpNet model")
+      }
+    }
+  }
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? Interpreter)?.close()
+    model.instance = null
+    onDone()
+  }
   @Composable override fun MainScreen(data: Any) {
-    ImageProcessingScreen("Flatten Document") { _, bmp -> bmp to "Document processed (${bmp.width}×${bmp.height})." }
+    val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    ImageProcessingScreen("Flatten Document") { ctx, bmp ->
+      val out = runDewarpNet(selectedModel.instance as? Interpreter, ctx, selectedModel, bmp)
+      out to "Document flattened (${out.width}×${out.height})."
+    }
   }
 }
 
@@ -283,13 +307,8 @@ class SketchTask @Inject constructor() : CustomTask {
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
   @Composable override fun MainScreen(data: Any) {
     ImageProcessingScreen("Convert to Sketch") { _, bmp ->
-      val out = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
-      val canvas = Canvas(out)
-      val paint = Paint().apply {
-        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-      }
-      canvas.drawBitmap(bmp, 0f, 0f, paint)
-      out to "Converted to grayscale sketch (${out.width}×${out.height})."
+      val out = withContext(Dispatchers.Default) { applyPencilSketch(bmp) }
+      out to "Converted to pencil sketch (${out.width}×${out.height})."
     }
   }
 }
@@ -522,4 +541,225 @@ internal object AdditionalTasksModule {
   @Provides @IntoSet fun provideSoundGenHd(): CustomTask = SoundGenHdTask()
   @Provides @IntoSet fun provideSoundGenHdLong(): CustomTask = SoundGenHdLongTask()
   @Provides @IntoSet fun provideSupertonic(): CustomTask = SupertonicTask()
+}
+
+private suspend fun runDewarpNet(
+  cachedInterp: Interpreter?,
+  context: Context,
+  model: Model,
+  bitmap: Bitmap,
+): Bitmap = withContext(Dispatchers.Default) {
+  var ownedInterp: Interpreter? = null
+  val interp = cachedInterp ?: run {
+    val file = File(model.getPath(context))
+    require(file.exists()) { "DewarpNet model not found. Download it first." }
+    Interpreter(file, Interpreter.Options().apply { numThreads = 4 }).also { ownedInterp = it }
+  }
+  try {
+    val inShape = interp.getInputTensor(0).shape()
+    val inIsNchw = inShape.size == 4 && inShape[1] == 3 && inShape[3] != 3
+    val inH = if (inIsNchw) inShape[2].coerceAtLeast(1) else inShape.getOrElse(1) { 128 }.coerceAtLeast(1)
+    val inW = if (inIsNchw) inShape[3].coerceAtLeast(1) else inShape.getOrElse(2) { 128 }.coerceAtLeast(1)
+
+    val scaled = if (bitmap.width != inW || bitmap.height != inH) {
+      Bitmap.createScaledBitmap(bitmap, inW, inH, true)
+    } else {
+      bitmap
+    }
+    val pixels = IntArray(inW * inH)
+    scaled.getPixels(pixels, 0, inW, 0, 0, inW, inH)
+
+    val inputBuffer = ByteBuffer.allocateDirect(4 * 3 * inH * inW).order(ByteOrder.nativeOrder())
+    if (inIsNchw) {
+      for (c in 0 until 3) {
+        val shift = (2 - c) * 8
+        for (i in pixels.indices) {
+          inputBuffer.putFloat(((pixels[i] shr shift) and 0xFF) / 255f)
+        }
+      }
+    } else {
+      for (p in pixels) {
+        inputBuffer.putFloat(((p shr 16) and 0xFF) / 255f)
+        inputBuffer.putFloat(((p shr 8) and 0xFF) / 255f)
+        inputBuffer.putFloat((p and 0xFF) / 255f)
+      }
+    }
+    inputBuffer.rewind()
+
+    val outShape = interp.getOutputTensor(0).shape()
+    val outIsNchw = outShape.size == 4 && (outShape[1] == 2 || outShape[1] == 3) && outShape[3] > 3
+    val outC = if (outIsNchw) outShape[1] else outShape.lastOrNull() ?: 3
+    val outH = if (outIsNchw) outShape[2] else outShape.getOrElse(1) { inH }
+    val outW = if (outIsNchw) outShape[3] else outShape.getOrElse(2) { inW }
+
+    val outCount = outC * outH * outW
+    val outputBuffer = ByteBuffer.allocateDirect(4 * outCount).order(ByteOrder.nativeOrder())
+    interp.run(inputBuffer, outputBuffer)
+    outputBuffer.rewind()
+
+    val outFloats = FloatArray(outCount)
+    outputBuffer.asFloatBuffer().get(outFloats)
+
+    val planeSize = outH * outW
+    fun readVal(y: Int, x: Int, c: Int): Float =
+      if (outIsNchw) outFloats[c * planeSize + y * outW + x]
+      else outFloats[(y * outW + x) * outC + c]
+
+    val result = if (outC == 2) {
+      // Backward-mapping flow grid: sample from the original full-resolution bitmap.
+      var minCoord = Float.MAX_VALUE
+      for (v in outFloats) if (v < minCoord) minCoord = v
+      val isNegOneToOne = minCoord < -0.1f
+
+      val srcW = bitmap.width
+      val srcH = bitmap.height
+      val srcPixels = IntArray(srcW * srcH)
+      bitmap.getPixels(srcPixels, 0, srcW, 0, 0, srcW, srcH)
+
+      val outPixels = IntArray(planeSize)
+      for (y in 0 until outH) {
+        for (x in 0 until outW) {
+          var gx = readVal(y, x, 0)
+          var gy = readVal(y, x, 1)
+          if (isNegOneToOne) {
+            gx = (gx + 1f) * 0.5f
+            gy = (gy + 1f) * 0.5f
+          }
+          outPixels[y * outW + x] = sampleBilinear(srcPixels, srcW, srcH, gx * (srcW - 1), gy * (srcH - 1))
+        }
+      }
+      Bitmap.createBitmap(outPixels, outW, outH, Bitmap.Config.ARGB_8888)
+    } else {
+      // Direct RGB output.
+      var minVal = Float.MAX_VALUE
+      var maxVal = -Float.MAX_VALUE
+      for (v in outFloats) {
+        if (v < minVal) minVal = v
+        if (v > maxVal) maxVal = v
+      }
+      val isNegOneToOne = minVal < -0.1f
+      val isNormalized = maxVal <= 1.5f
+
+      val outPixels = IntArray(planeSize)
+      for (y in 0 until outH) {
+        for (x in 0 until outW) {
+          fun toByte(v: Float): Int {
+            val scaledVal = when {
+              isNegOneToOne -> (v + 1f) * 127.5f
+              isNormalized -> v * 255f
+              else -> v
+            }
+            return scaledVal.toInt().coerceIn(0, 255)
+          }
+          val r = toByte(readVal(y, x, 0))
+          val g = toByte(readVal(y, x, 1))
+          val b = toByte(readVal(y, x, 2))
+          outPixels[y * outW + x] = Color.rgb(r, g, b)
+        }
+      }
+      Bitmap.createBitmap(outPixels, outW, outH, Bitmap.Config.ARGB_8888)
+    }
+
+    if (result.width != bitmap.width || result.height != bitmap.height) {
+      Bitmap.createScaledBitmap(result, bitmap.width, bitmap.height, true)
+    } else {
+      result
+    }
+  } finally {
+    ownedInterp?.close()
+  }
+}
+
+private fun sampleBilinear(pixels: IntArray, w: Int, h: Int, fx: Float, fy: Float): Int {
+  val x0 = fx.toInt().coerceIn(0, w - 1)
+  val y0 = fy.toInt().coerceIn(0, h - 1)
+  val x1 = (x0 + 1).coerceAtMost(w - 1)
+  val y1 = (y0 + 1).coerceAtMost(h - 1)
+  val dx = (fx - x0).coerceIn(0f, 1f)
+  val dy = (fy - y0).coerceIn(0f, 1f)
+
+  val p00 = pixels[y0 * w + x0]
+  val p10 = pixels[y0 * w + x1]
+  val p01 = pixels[y1 * w + x0]
+  val p11 = pixels[y1 * w + x1]
+
+  fun interpChannel(shift: Int): Int {
+    val c00 = (p00 shr shift) and 0xFF
+    val c10 = (p10 shr shift) and 0xFF
+    val c01 = (p01 shr shift) and 0xFF
+    val c11 = (p11 shr shift) and 0xFF
+    val top = c00 + (c10 - c00) * dx
+    val bot = c01 + (c11 - c01) * dx
+    return (top + (bot - top) * dy).toInt().coerceIn(0, 255)
+  }
+  return Color.rgb(interpChannel(16), interpChannel(8), interpChannel(0))
+}
+
+private fun applyPencilSketch(bitmap: Bitmap): Bitmap {
+  val w = bitmap.width
+  val h = bitmap.height
+  val n = w * h
+  val pixels = IntArray(n)
+  bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+
+  val gray = IntArray(n)
+  val inv = IntArray(n)
+  for (i in 0 until n) {
+    val p = pixels[i]
+    val r = (p shr 16) and 0xFF
+    val g = (p shr 8) and 0xFF
+    val b = p and 0xFF
+    val l = ((77 * r + 150 * g + 29 * b) shr 8).coerceIn(0, 255)
+    gray[i] = l
+    inv[i] = 255 - l
+  }
+
+  val radius = (minOf(w, h) / 45).coerceIn(4, 24)
+  val blurred = separableBoxBlur(inv, w, h, radius)
+
+  val outPixels = IntArray(n)
+  for (i in 0 until n) {
+    val denom = 255 - blurred[i]
+    val dodged = if (denom <= 0) 255 else ((gray[i] shl 8) / denom).coerceIn(0, 255)
+    // Gentle contrast curve so pencil strokes pop cleanly against white paper.
+    val v = ((dodged * dodged) / 255).coerceIn(0, 255)
+    outPixels[i] = Color.rgb(v, v, v)
+  }
+  return Bitmap.createBitmap(outPixels, w, h, Bitmap.Config.ARGB_8888)
+}
+
+private fun separableBoxBlur(src: IntArray, w: Int, h: Int, radius: Int): IntArray {
+  val tmp = IntArray(w * h)
+  val dst = IntArray(w * h)
+  val win = radius * 2 + 1
+
+  // Horizontal pass.
+  for (y in 0 until h) {
+    val rowOffset = y * w
+    var sum = src[rowOffset] * (radius + 1)
+    for (k in 1..radius) {
+      sum += src[rowOffset + k.coerceAtMost(w - 1)]
+    }
+    for (x in 0 until w) {
+      tmp[rowOffset + x] = sum / win
+      val addX = (x + radius + 1).coerceAtMost(w - 1)
+      val subX = (x - radius).coerceAtLeast(0)
+      sum += src[rowOffset + addX] - src[rowOffset + subX]
+    }
+  }
+
+  // Vertical pass.
+  for (x in 0 until w) {
+    var sum = tmp[x] * (radius + 1)
+    for (k in 1..radius) {
+      sum += tmp[k.coerceAtMost(h - 1) * w + x]
+    }
+    for (y in 0 until h) {
+      dst[y * w + x] = sum / win
+      val addY = (y + radius + 1).coerceAtMost(h - 1)
+      val subY = (y - radius).coerceAtLeast(0)
+      sum += tmp[addY * w + x] - tmp[subY * w + x]
+    }
+  }
+  return dst
 }

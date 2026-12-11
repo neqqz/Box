@@ -1,10 +1,19 @@
 package com.google.ai.edge.gallery.engine
 
 import android.graphics.Bitmap
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.ImagePart
+import com.google.mlkit.genai.prompt.TextPart
+import com.google.mlkit.genai.prompt.generateContentRequest
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import com.google.mlkit.vision.pose.PoseDetection
+import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlin.coroutines.resume
@@ -12,6 +21,76 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 object MlKitVisionHelper {
+
+  suspend fun describeWithGeminiNano(bitmap: Bitmap): String {
+    val client = Generation.getClient()
+    return try {
+      when (client.checkStatus()) {
+        FeatureStatus.AVAILABLE -> {
+          val request = generateContentRequest(
+            ImagePart(bitmap),
+            TextPart("Describe this image concisely."),
+          ) {}
+          val response = client.generateContent(request)
+          response.candidates.firstOrNull()?.text?.trim()?.ifEmpty { "(empty response)" }
+            ?: "(no response)"
+        }
+        FeatureStatus.DOWNLOADABLE,
+        FeatureStatus.DOWNLOADING -> "Model is downloadable / downloading on this device."
+        else -> "Unavailable on this device (requires AICore / Gemini Nano support)."
+      }
+    } catch (t: Throwable) {
+      "Unavailable: ${t.message ?: t::class.simpleName}"
+    } finally {
+      try {
+        client.close()
+      } catch (_: Throwable) {}
+    }
+  }
+
+  suspend fun detectFaces(bitmap: Bitmap): List<String> {
+    val options = FaceDetectorOptions.Builder()
+      .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+      .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+      .build()
+    val detector = FaceDetection.getClient(options)
+    val image = InputImage.fromBitmap(bitmap, 0)
+    return try {
+      suspendCancellableCoroutine { cont ->
+        detector.process(image)
+          .addOnSuccessListener { faces ->
+            val descriptions = faces.mapIndexed { idx, face ->
+              val smile = face.smilingProbability?.let { "smile ${(it * 100).toInt()}%" }
+              val leftEye = face.leftEyeOpenProbability?.let { "L-eye ${(it * 100).toInt()}%" }
+              val rightEye = face.rightEyeOpenProbability?.let { "R-eye ${(it * 100).toInt()}%" }
+              val attrs = listOfNotNull(smile, leftEye, rightEye).joinToString(", ")
+              if (attrs.isNotEmpty()) "Face #${idx + 1} ($attrs)" else "Face #${idx + 1}"
+            }
+            cont.resume(descriptions)
+          }
+          .addOnFailureListener { cont.resumeWithException(it) }
+      }
+    } finally {
+      detector.close()
+    }
+  }
+
+  suspend fun detectPoseLandmarksCount(bitmap: Bitmap): Int {
+    val options = PoseDetectorOptions.Builder()
+      .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE)
+      .build()
+    val detector = PoseDetection.getClient(options)
+    val image = InputImage.fromBitmap(bitmap, 0)
+    return try {
+      suspendCancellableCoroutine { cont ->
+        detector.process(image)
+          .addOnSuccessListener { pose -> cont.resume(pose.allPoseLandmarks.size) }
+          .addOnFailureListener { cont.resumeWithException(it) }
+      }
+    } finally {
+      detector.close()
+    }
+  }
 
   suspend fun recognizeText(bitmap: Bitmap): String {
     val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
