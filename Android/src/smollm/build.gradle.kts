@@ -28,6 +28,16 @@ android {
                 if (!vulkanHeadersDir.isNullOrBlank()) {
                     arguments += "-DGGML_VULKAN=ON"
                     arguments += "-DVulkan_INCLUDE_DIR=$vulkanHeadersDir/include"
+                    val hostTag = when {
+                        System.getProperty("os.name").lowercase().contains("mac") -> "darwin-x86_64"
+                        System.getProperty("os.name").lowercase().contains("win") -> "windows-x86_64"
+                        else -> "linux-x86_64"
+                    }
+                    val glslcName = if (hostTag.startsWith("win")) "glslc.exe" else "glslc"
+                    val ndkGlslc = file("${android.ndkDirectory}/shader-tools/$hostTag/$glslcName")
+                    if (ndkGlslc.exists()) {
+                        arguments += "-DVulkan_GLSLC_EXECUTABLE=${ndkGlslc.absolutePath}"
+                    }
                 } else {
                     arguments += "-DGGML_VULKAN=OFF"
                 }
