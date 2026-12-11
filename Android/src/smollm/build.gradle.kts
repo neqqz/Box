@@ -25,6 +25,10 @@ android {
                 arguments += "-DLLAMA_CURL=OFF"
                 arguments += "-DGGML_LLAMAFILE=OFF"
                 val vulkanHeadersDir = System.getenv("VULKAN_HEADERS_DIR")
+                val spirvHeadersDir = System.getenv("SPIRV_HEADERS_DIR")
+                if (!spirvHeadersDir.isNullOrBlank()) {
+                    cppFlags += "-isystem$spirvHeadersDir/include"
+                }
                 if (!vulkanHeadersDir.isNullOrBlank()) {
                     arguments += "-DGGML_VULKAN=ON"
                     arguments += "-DVulkan_INCLUDE_DIR=$vulkanHeadersDir/include"
