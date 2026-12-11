@@ -1,8 +1,15 @@
+#include <cstdlib>
 #include "LLMInference.h"
 #include <jni.h>
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, jstring nativeLibDir) {
+    // Adreno's driver returns NULL pipelines for coopmat/int-dot/bf16 shaders (SIGSEGV in vkCmdBindPipeline).
+    // The 3.5.8 APK had these shader variants stripped at build time; disable them before Vulkan init.
+    setenv("GGML_VK_DISABLE_COOPMAT", "1", 0);
+    setenv("GGML_VK_DISABLE_COOPMAT2", "1", 0);
+    setenv("GGML_VK_DISABLE_INTEGER_DOT_PRODUCT", "1", 0);
+    setenv("GGML_VK_DISABLE_BFLOAT16", "1", 0);
     if (nativeLibDir == nullptr) {
         ggml_backend_load_all();
         return;
