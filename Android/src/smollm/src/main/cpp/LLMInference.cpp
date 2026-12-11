@@ -58,7 +58,8 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     ctx_params.n_ubatch = batchSize;
     ctx_params.n_threads = nThreads;
     ctx_params.n_threads_batch = nThreadsBatch > 0 ? nThreadsBatch : nThreads;
-    ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+    // Adreno: garbage output + GPU timeout with auto flash-attn (qwen35); keep it off when offloading to GPU.
+    ctx_params.flash_attn_type = nGpuLayers > 0 ? LLAMA_FLASH_ATTN_TYPE_DISABLED : LLAMA_FLASH_ATTN_TYPE_AUTO;
     if (kvCacheQ8) {
         ctx_params.type_k = GGML_TYPE_Q8_0;
         ctx_params.type_v = GGML_TYPE_Q8_0;
