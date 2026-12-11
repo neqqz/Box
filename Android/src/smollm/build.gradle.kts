@@ -34,9 +34,12 @@ android {
                         else -> "linux-x86_64"
                     }
                     val glslcName = if (hostTag.startsWith("win")) "glslc.exe" else "glslc"
-                    val ndkGlslc = file("${android.ndkDirectory}/shader-tools/$hostTag/$glslcName")
-                    if (ndkGlslc.exists()) {
-                        arguments += "-DVulkan_GLSLC_EXECUTABLE=${ndkGlslc.absolutePath}"
+                    val androidHome = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+                    if (!androidHome.isNullOrBlank()) {
+                        val ndkGlslc = file("$androidHome/ndk/27.2.12479018/shader-tools/$hostTag/$glslcName")
+                        if (ndkGlslc.exists()) {
+                            arguments += "-DVulkan_GLSLC_EXECUTABLE=${ndkGlslc.absolutePath}"
+                        }
                     }
                 } else {
                     arguments += "-DGGML_VULKAN=OFF"

@@ -47,8 +47,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.data.Model
-import com.google.ai.edge.litert.Accelerator
-import com.google.ai.edge.litert.CompiledModel
+import org.tensorflow.lite.Interpreter
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -65,8 +64,8 @@ import kotlinx.coroutines.withContext
 private const val TAG = "BoxDiffusionTasks"
 
 class DiffusionGraphEngine(
-  val mainModel: CompiledModel,
-  val extraModels: Map<String, CompiledModel>,
+  val mainModel: Interpreter,
+  val extraModels: Map<String, Interpreter>,
   val assetFloats: Map<String, FloatArray>,
 ) {
   fun release() {
@@ -84,12 +83,12 @@ fun initDiffusionGraphEngine(
     val mainPath = model.getPath(context)
     val mainFile = File(mainPath)
     val dir = mainFile.parentFile ?: throw IllegalStateException("Invalid model directory")
-    val gpuOpts = CompiledModel.Options(Accelerator.GPU)
-    val mainModel = CompiledModel.create(mainPath, gpuOpts)
-    val extras = mutableMapOf<String, CompiledModel>()
+    val opts = Interpreter.Options().setNumThreads(4)
+    val mainModel = Interpreter(mainFile, opts)
+    val extras = mutableMapOf<String, Interpreter>()
     dir.listFiles()?.forEach { file ->
       if (file.absolutePath != mainFile.absolutePath && file.name.endsWith(".tflite")) {
-        extras[file.name] = CompiledModel.create(file.absolutePath, gpuOpts)
+        extras[file.name] = Interpreter(file, opts)
       }
     }
     val assetFloats = mutableMapOf<String, FloatArray>()
@@ -194,27 +193,26 @@ fun DiffusionTaskScreen(
           val seed = seedText.toLongOrNull() ?: System.currentTimeMillis()
           job = scope.launch(Dispatchers.Default) {
             try {
-              val inBufs = engine.mainModel.createInputBuffers()
-              val outBufs = engine.mainModel.createOutputBuffers()
+              val inShape = engine.mainModel.getInputTensor(0).shape()
+              val inCount = inShape.fold(1) { acc, v -> acc * v }
+              val inBuf = ByteBuffer.allocateDirect(inCount * 4).order(ByteOrder.nativeOrder())
+              val outShape = engine.mainModel.getOutputTensor(0).shape()
+              val outCount = outShape.fold(1) { acc, v -> acc * v }
+              val outBuf = ByteBuffer.allocateDirect(outCount * 4).order(ByteOrder.nativeOrder())
+
               val rng = Random(seed)
-              // Initialize first float buffer with Gaussian latent noise if applicable
-              inBufs.firstOrNull()?.let { firstBuf ->
-                runCatching {
-                  val current = firstBuf.readFloat()
-                  if (current.isNotEmpty()) {
-                    val noise = FloatArray(current.size) {
-                      val u1 = rng.nextDouble().coerceAtLeast(1e-7)
-                      val u2 = rng.nextDouble()
-                      (sqrt(-2.0 * ln(u1)) * cos(2.0 * Math.PI * u2)).toFloat()
-                    }
-                    firstBuf.writeFloat(noise)
-                  }
-                }
+              val fb = inBuf.asFloatBuffer()
+              for (i in 0 until inCount) {
+                val u1 = rng.nextDouble().coerceAtLeast(1e-7)
+                val u2 = rng.nextDouble()
+                fb.put((sqrt(-2.0 * ln(u1)) * cos(2.0 * Math.PI * u2)).toFloat())
               }
 
               for (step in 1..steps) {
                 if (!isActive) break
-                engine.mainModel.run(inBufs, outBufs)
+                inBuf.rewind()
+                outBuf.rewind()
+                engine.mainModel.run(inBuf, outBuf)
                 val p = step.toFloat() / steps
                 withContext(Dispatchers.Main) {
                   progress = p
@@ -226,19 +224,17 @@ fun DiffusionTaskScreen(
                 .firstOrNull { it.key.contains("vae", ignoreCase = true) }
                 ?.value
               val imageFloats = if (vaeModel != null) {
-                val vaeIn = vaeModel.createInputBuffers()
-                val vaeOut = vaeModel.createOutputBuffers()
-                vaeModel.run(vaeIn, vaeOut)
-                val arr = vaeOut.firstOrNull()?.readFloat() ?: FloatArray(0)
-                vaeIn.forEach { runCatching { it.close() } }
-                vaeOut.forEach { runCatching { it.close() } }
-                arr
+                val vaeOutShape = vaeModel.getOutputTensor(0).shape()
+                val vaeOutCount = vaeOutShape.fold(1) { acc, v -> acc * v }
+                val vaeOutBuf = ByteBuffer.allocateDirect(vaeOutCount * 4).order(ByteOrder.nativeOrder())
+                outBuf.rewind()
+                vaeModel.run(outBuf, vaeOutBuf)
+                vaeOutBuf.rewind()
+                FloatArray(vaeOutCount).also { vaeOutBuf.asFloatBuffer().get(it) }
               } else {
-                outBufs.firstOrNull()?.readFloat() ?: FloatArray(0)
+                outBuf.rewind()
+                FloatArray(outCount).also { outBuf.asFloatBuffer().get(it) }
               }
-
-              inBufs.forEach { runCatching { it.close() } }
-              outBufs.forEach { runCatching { it.close() } }
 
               val bmp = floatsToBitmap(imageFloats, resolution, resolution)
               withContext(Dispatchers.Main) {

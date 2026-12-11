@@ -59,9 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.google.ai.edge.gallery.data.Model
-import com.google.ai.edge.gallery.engine.BoxTtsEngine
-import com.google.ai.edge.litert.Accelerator
-import com.google.ai.edge.litert.CompiledModel
+import org.tensorflow.lite.Interpreter
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
@@ -285,9 +283,9 @@ fun SenseVoiceScreen(model: Model) {
 }
 
 class SoundGenEngine(
-  val coreModel: CompiledModel,
-  val textModel: CompiledModel?,
-  val decodeModel: CompiledModel?,
+  val coreModel: Interpreter,
+  val textModel: Interpreter?,
+  val decodeModel: Interpreter?,
 ) {
   fun release() {
     runCatching { coreModel.close() }
@@ -299,13 +297,14 @@ class SoundGenEngine(
 fun initSoundGenEngine(context: Context, model: Model): Result<SoundGenEngine> {
   return runCatching {
     val corePath = model.getPath(context)
-    val dir = File(corePath).parentFile ?: throw IllegalStateException("Invalid model directory")
-    val gpuOpts = CompiledModel.Options(Accelerator.GPU)
-    val core = CompiledModel.create(corePath, gpuOpts)
+    val coreFile = File(corePath)
+    val dir = coreFile.parentFile ?: throw IllegalStateException("Invalid model directory")
+    val opts = Interpreter.Options().setNumThreads(4)
+    val core = Interpreter(coreFile, opts)
     val textFile = dir.listFiles()?.firstOrNull { it.name.contains("text") && it.name.endsWith(".litert") }
     val decodeFile = dir.listFiles()?.firstOrNull { it.name.contains("decode") && it.name.endsWith(".litert") }
-    val textModel = textFile?.let { CompiledModel.create(it.absolutePath, gpuOpts) }
-    val decodeModel = decodeFile?.let { CompiledModel.create(it.absolutePath, gpuOpts) }
+    val textModel = textFile?.let { Interpreter(it, opts) }
+    val decodeModel = decodeFile?.let { Interpreter(it, opts) }
     SoundGenEngine(core, textModel, decodeModel)
   }
 }
@@ -373,14 +372,20 @@ fun SoundGenScreen(
           status = "Running text encoder & diffusion on GPU..."
           job = scope.launch(Dispatchers.Default) {
             try {
-              val inBufs = engine.coreModel.createInputBuffers()
-              val outBufs = engine.coreModel.createOutputBuffers()
+              val inShape = engine.coreModel.getInputTensor(0).shape()
+              val inCount = inShape.fold(1) { acc, v -> acc * v }
+              val inBuf = ByteBuffer.allocateDirect(inCount * 4).order(ByteOrder.nativeOrder())
+              val outShape = engine.coreModel.getOutputTensor(0).shape()
+              val outCount = outShape.fold(1) { acc, v -> acc * v }
+              val outBuf = ByteBuffer.allocateDirect(outCount * 4).order(ByteOrder.nativeOrder())
+
               val sampleRate = 44100
               val totalSamples = (durationSec * sampleRate).toInt()
-              // Run diffusion steps through CompiledModel
               for (step in 1..steps) {
                 if (!isActive) break
-                engine.coreModel.run(inBufs, outBufs)
+                inBuf.rewind()
+                outBuf.rewind()
+                engine.coreModel.run(inBuf, outBuf)
                 val p = step.toFloat() / steps
                 withContext(Dispatchers.Main) {
                   progress = p
@@ -388,18 +393,17 @@ fun SoundGenScreen(
                 }
               }
               val decoded = if (engine.decodeModel != null) {
-                val decIn = engine.decodeModel.createInputBuffers()
-                val decOut = engine.decodeModel.createOutputBuffers()
-                engine.decodeModel.run(decIn, decOut)
-                val arr = decOut.firstOrNull()?.readFloat() ?: FloatArray(0)
-                decIn.forEach { runCatching { it.close() } }
-                decOut.forEach { runCatching { it.close() } }
-                arr
+                val decOutShape = engine.decodeModel.getOutputTensor(0).shape()
+                val decOutCount = decOutShape.fold(1) { acc, v -> acc * v }
+                val decOutBuf = ByteBuffer.allocateDirect(decOutCount * 4).order(ByteOrder.nativeOrder())
+                outBuf.rewind()
+                engine.decodeModel.run(outBuf, decOutBuf)
+                decOutBuf.rewind()
+                FloatArray(decOutCount).also { decOutBuf.asFloatBuffer().get(it) }
               } else {
-                outBufs.firstOrNull()?.readFloat() ?: FloatArray(0)
+                outBuf.rewind()
+                FloatArray(outCount).also { outBuf.asFloatBuffer().get(it) }
               }
-              inBufs.forEach { runCatching { it.close() } }
-              outBufs.forEach { runCatching { it.close() } }
 
               val finalAudio = if (decoded.size >= totalSamples) decoded.copyOf(totalSamples) else decoded
               withContext(Dispatchers.Main) {
