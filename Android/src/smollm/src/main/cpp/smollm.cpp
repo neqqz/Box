@@ -1,6 +1,35 @@
 #include <cstdlib>
 #include "LLMInference.h"
 #include <jni.h>
+#include <android/log.h>
+#include <pthread.h>
+#include <unistd.h>
+
+// ggml-vulkan reports pipeline failures only via stderr (std::cerr), which Android drops.
+// Pipe fd 2 into logcat (tag "ggml") so driver errors are visible.
+static void* stderrToLogcat(void* arg) {
+    int fd = (int)(intptr_t)arg;
+    char buf[1024];
+    ssize_t n;
+    while ((n = read(fd, buf, sizeof(buf) - 1)) > 0) {
+        buf[n] = 0;
+        __android_log_write(ANDROID_LOG_WARN, "ggml", buf);
+    }
+    return nullptr;
+}
+
+static void redirectStderrOnce() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    int fds[2];
+    if (pipe(fds) != 0) return;
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    dup2(fds[1], STDERR_FILENO);
+    close(fds[1]);
+    pthread_t t;
+    if (pthread_create(&t, nullptr, stderrToLogcat, (void*)(intptr_t)fds[0]) == 0) pthread_detach(t);
+}
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, jstring nativeLibDir) {
@@ -10,6 +39,7 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, 
     setenv("GGML_VK_DISABLE_COOPMAT2", "1", 0);
     setenv("GGML_VK_DISABLE_INTEGER_DOT_PRODUCT", "1", 0);
     setenv("GGML_VK_DISABLE_BFLOAT16", "1", 0);
+    redirectStderrOnce();
     if (nativeLibDir == nullptr) {
         ggml_backend_load_all();
         return;
