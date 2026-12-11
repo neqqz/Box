@@ -1,5 +1,21 @@
+diff --git a/ggml/src/ggml-vulkan/CMakeLists.txt b/ggml/src/ggml-vulkan/CMakeLists.txt
+index 715a263..6c3f244 100644
+--- a/ggml/src/ggml-vulkan/CMakeLists.txt
++++ b/ggml/src/ggml-vulkan/CMakeLists.txt
+@@ -31,6 +31,11 @@ endfunction()
+ #  TEST_SHADER_FILE - Path to the test shader file
+ #  RESULT_VARIABLE - Name of the variable to set (ON/OFF) based on test result
+ function(test_shader_extension_support EXTENSION_NAME TEST_SHADER_FILE RESULT_VARIABLE)
++    if (DEFINED ${RESULT_VARIABLE} AND NOT ${RESULT_VARIABLE})
++        message(STATUS "${EXTENSION_NAME} disabled via ${RESULT_VARIABLE}=OFF")
++        set(${RESULT_VARIABLE} OFF PARENT_SCOPE)
++        return()
++    endif()
+     execute_process(
+         COMMAND ${Vulkan_GLSLC_EXECUTABLE} -o - -fshader-stage=compute --target-env=vulkan1.3 "${TEST_SHADER_FILE}"
+         OUTPUT_VARIABLE glslc_output
 diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-index 702a249..aa7533b 100644
+index 702a249..36e929b 100644
 --- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 +++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 @@ -3254,8 +3254,12 @@ static void ggml_vk_load_shaders(vk_device& device) {
