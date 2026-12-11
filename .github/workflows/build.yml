@@ -34,6 +34,10 @@ jobs:
           cmake --install "$RUNNER_TEMP/spirv-headers-build"
           echo "SPIRV_HEADERS_DIR=$RUNNER_TEMP/spirv-headers" >> "$GITHUB_ENV"
 
+      - name: Apply Adreno Vulkan shader patch
+        working-directory: Android/src/llama.cpp
+        run: git apply ../../patches/ggml-vulkan-adreno-subgroups.patch
+
       - name: Configure release signing if secrets are present
         env:
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
