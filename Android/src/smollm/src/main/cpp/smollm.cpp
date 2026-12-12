@@ -41,6 +41,10 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, 
     setenv("GGML_VK_DISABLE_BFLOAT16", "1", 0);
     // fp16 compute on Adreno gives wrong results (garbage tokens) -> run shaders in fp32.
     setenv("GGML_VK_DISABLE_F16", "1", 0);
+    // Fused/graph-optimised Vulkan kernels are a prime suspect for the Adreno GPU hang; off by default.
+    setenv("GGML_VK_DISABLE_FUSION", "1", 0);
+    setenv("GGML_VK_DISABLE_GRAPH_OPTIMIZE", "1", 0);
+    setenv("GGML_VK_DISABLE_MULTI_ADD", "1", 0);
     redirectStderrOnce();
     if (nativeLibDir == nullptr) {
         ggml_backend_load_all();

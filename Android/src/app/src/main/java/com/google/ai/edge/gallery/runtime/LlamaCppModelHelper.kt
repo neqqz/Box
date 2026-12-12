@@ -73,6 +73,7 @@ object LlamaCppModelHelper : LlmModelHelper {
         val modelPath = model.getPath(context = context)
         val engine = LlamaCppEngine()
         engines[model.name] = engine
+        applyVulkanEnvOverrides(context)
         engine.loadBackends(context.applicationInfo.nativeLibraryDir)
         val gpuDevice = if (nGpuLayers > 0) engine.getGpuDeviceInfo() else ""
         Log.d(
@@ -194,5 +195,21 @@ object LlamaCppModelHelper : LlmModelHelper {
                 onError(e.message ?: "Inference error")
             }
         )
+    }
+}
+
+// Debug aid: KEY=VALUE lines in <external files dir>/vk_env.txt (e.g. GGML_VK_DISABLE_MMVQ=1) are set before
+// ggml-vulkan initialises; they override the native defaults. Takes effect after an app restart.
+private fun applyVulkanEnvOverrides(context: Context) {
+    try {
+        val f = java.io.File(context.getExternalFilesDir(null), "vk_env.txt")
+        if (!f.exists()) return
+        f.readLines().map { it.trim() }.filter { it.contains('=') && !it.startsWith("#") }.forEach {
+            val (k, v) = it.split('=', limit = 2)
+            android.system.Os.setenv(k.trim(), v.trim(), true)
+            Log.w("VkEnv", "set ${k.trim()}=${v.trim()}")
+        }
+    } catch (e: Exception) {
+        Log.w("VkEnv", "vk_env.txt ignored: $e")
     }
 }
