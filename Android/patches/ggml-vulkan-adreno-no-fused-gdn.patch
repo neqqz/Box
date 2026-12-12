@@ -1,0 +1,15 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 702a249..4c3ff79 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -15781,6 +15781,10 @@ static bool ggml_backend_vk_device_supports_op(ggml_backend_dev_t dev, const ggm
+             return true; // all inputs are contiguous, see ggml.c
+         case GGML_OP_GATED_DELTA_NET:
+             {
++                // Adreno: the fused GDN shader hangs the GPU (kgsl "gpu timeout", ErrorDeviceLost); llama falls back to unfused ops.
++                if (device->vendor_id == VK_VENDOR_ID_QUALCOMM) {
++                    return false;
++                }
+                 const uint32_t S_v = op->src[2]->ne[0];
+                 if (S_v != 32 && S_v != 64 && S_v != 128) {
+                     return false;

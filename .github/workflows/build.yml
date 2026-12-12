@@ -39,6 +39,7 @@ jobs:
         run: |
           git apply ../../patches/ggml-vulkan-adreno-subgroups.patch
           git apply ../../patches/ggml-vulkan-adreno-kquant-mmv.patch
+          git apply ../../patches/ggml-vulkan-adreno-no-fused-gdn.patch
 
       - name: Configure release signing if secrets are present
         env:
