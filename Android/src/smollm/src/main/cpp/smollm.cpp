@@ -33,18 +33,9 @@ static void redirectStderrOnce() {
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, jstring nativeLibDir) {
-    // Adreno's driver returns NULL pipelines for coopmat/int-dot/bf16 shaders (SIGSEGV in vkCmdBindPipeline).
-    // The 3.5.8 APK had these shader variants stripped at build time; disable them before Vulkan init.
-    setenv("GGML_VK_DISABLE_COOPMAT", "1", 0);
-    setenv("GGML_VK_DISABLE_COOPMAT2", "1", 0);
-    setenv("GGML_VK_DISABLE_INTEGER_DOT_PRODUCT", "1", 0);
-    setenv("GGML_VK_DISABLE_BFLOAT16", "1", 0);
-    // fp16 compute on Adreno gives wrong results (garbage tokens) -> run shaders in fp32.
-    setenv("GGML_VK_DISABLE_F16", "1", 0);
-    // Fused/graph-optimised Vulkan kernels are a prime suspect for the Adreno GPU hang; off by default.
+    // RMS_NORM_MUL_ROPE fusion gives NaN/garbage on Adreno 710 (test-backend-ops); the other shader bugs are patched in ggml.
+    // Anything else can be switched via files/vk_env.txt (KEY=VALUE per line).
     setenv("GGML_VK_DISABLE_FUSION", "1", 0);
-    setenv("GGML_VK_DISABLE_GRAPH_OPTIMIZE", "1", 0);
-    setenv("GGML_VK_DISABLE_MULTI_ADD", "1", 0);
     redirectStderrOnce();
     if (nativeLibDir == nullptr) {
         ggml_backend_load_all();
