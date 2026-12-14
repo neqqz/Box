@@ -71,6 +71,8 @@ jobs:
           cp mesa-${MESA_VERSION}/build/src/freedreno/vulkan/libvulkan_freedreno.so out/
           cp mesa-${MESA_VERSION}/build/src/freedreno/vulkan/freedreno_icd.*.json out/ 2>/dev/null || true
           readelf -d out/libvulkan_freedreno.so | grep NEEDED | tee out/needed.txt
+          echo "--- exports"; nm -D --defined-only out/libvulkan_freedreno.so | grep -i "HMI\|vk_icd\|hw_module\|vkGetInstanceProcAddr" | tee out/exports.txt
+          ls -la out
 
       - uses: actions/upload-artifact@v4
         if: always()
