@@ -203,6 +203,7 @@ object LlamaCppModelHelper : LlmModelHelper {
 private fun applyVulkanEnvOverrides(context: Context) {
     try {
         val f = java.io.File(context.getExternalFilesDir(null), "vk_env.txt")
+        Log.w("VkEnv", "looking for ${f.absolutePath} exists=${f.exists()}")
         if (!f.exists()) return
         f.readLines().map { it.trim() }.filter { it.contains('=') && !it.startsWith("#") }.forEach {
             val (k, v) = it.split('=', limit = 2)
