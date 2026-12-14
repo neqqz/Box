@@ -23,10 +23,10 @@ index 702a249..190dbe7 100644
                                                                     mask != nullptr, use_mask_opt, logit_softcap != 0);
  
 diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
-index 6e6bdab..63b4996 100644
+index 6e6bdab..7942e09 100644
 --- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
 +++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
-@@ -225,15 +225,28 @@ void main() {
+@@ -225,15 +225,33 @@ void main() {
                          }
                      }
                  }
@@ -54,17 +54,22 @@ index 6e6bdab..63b4996 100644
 +                    barrier();
 +                    tmpsh[tid] = max_mask;
 +                    barrier();
-+                    [[unroll]] for (uint s = WorkGroupSize / 2; s > 0; s >>= 1) {
-+                        if (tid < s) {
-+                            tmpsh[tid] = max(tmpsh[tid], tmpsh[tid ^ s]);
++                    if (tid < 16) {
++                        float m = tmpsh[tid];
++                        [[unroll]] for (uint s = 16; s < WorkGroupSize; s += 16) {
++                            m = max(m, tmpsh[tid + s]);
 +                        }
-+                        barrier();
++                        tmpsh[tid] = m;
 +                    }
++                    barrier();
 +                    max_mask = tmpsh[0];
++                    [[unroll]] for (uint s = 1; s < 16; ++s) {
++                        max_mask = max(max_mask, tmpsh[s]);
++                    }
                  }
                  if (max_mask <= NEG_FLT_MAX_OVER_2) {
                      continue;
-@@ -456,11 +469,28 @@ void main() {
+@@ -456,11 +474,27 @@ void main() {
          }
  #endif // MMQ
  
@@ -81,19 +86,18 @@ index 6e6bdab..63b4996 100644
 +                }
 +            }
 +        } else if (D_split > 1) {
++            const uint32_t base = tid - d_tid;
 +            [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
                  [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
 -                    Sf[r][c] += subgroupShuffleXor(Sf[r][c], s);
 +                    barrier();
 +                    tmpsh[tid] = float(Sf[r][c]);
 +                    barrier();
-+                    [[unroll]] for (uint s = D_split / 2; s > 0; s >>= 1) {
-+                        if (d_tid < s) {
-+                            tmpsh[tid] += tmpsh[tid ^ s];
-+                        }
-+                        barrier();
++                    float sum = 0.0f;
++                    [[unroll]] for (uint32_t k = 0; k < D_split; ++k) {
++                        sum += tmpsh[base + k];
 +                    }
-+                    Sf[r][c] = ACC_TYPE(tmpsh[tid - d_tid]);
++                    Sf[r][c] = ACC_TYPE(sum);
                  }
              }
          }

@@ -43,10 +43,93 @@ index 6f34924..bec4c0f 100644
  }
  #endif
 diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl
-index 6e4a29d..55e27f3 100644
+index 6e4a29d..181a715 100644
 --- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl
 +++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl
-@@ -279,7 +279,8 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
+@@ -54,8 +54,10 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
+ 
+             const float d = float(data_a_packed16[ib].d);
+             const uint vui = uint(data_a_packed16[ib].qs[2*iqs]) | (uint(data_a_packed16[ib].qs[2*iqs + 1]) << 16);
+-            const vec4 v0 = (vec4(unpack8(vui & 0x0F0F0F0F)) - 8.0f) * d;
+-            const vec4 v1 = (vec4(unpack8((vui >> 4) & 0x0F0F0F0F)) - 8.0f) * d;
++            const uint u0 = vui & 0x0F0F0F0Fu;
++            const uint u1 = (vui >> 4) & 0x0F0F0F0Fu;
++            const vec4 v0 = (vec4(float(u0 & 0xFFu), float((u0 >> 8) & 0xFFu), float((u0 >> 16) & 0xFFu), float((u0 >> 24) & 0xFFu)) - 8.0f) * d;
++            const vec4 v1 = (vec4(float(u1 & 0xFFu), float((u1 >> 8) & 0xFFu), float((u1 >> 16) & 0xFFu), float((u1 >> 24) & 0xFFu)) - 8.0f) * d;
+ 
+             buf_a[buf_idx    ] = FLOAT_TYPEV2(v0.xy);
+             buf_a[buf_idx + 1] = FLOAT_TYPEV2(v0.zw);
+@@ -70,8 +72,10 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
+ 
+             const vec2 dm = vec2(data_a_packed32[ib].dm);
+             const uint vui = data_a_packed32[ib].qs[iqs];
+-            const vec4 v0 = vec4(unpack8(vui & 0x0F0F0F0F)) * dm.x + dm.y;
+-            const vec4 v1 = vec4(unpack8((vui >> 4) & 0x0F0F0F0F)) * dm.x + dm.y;
++            const uint u0 = vui & 0x0F0F0F0Fu;
++            const uint u1 = (vui >> 4) & 0x0F0F0F0Fu;
++            const vec4 v0 = vec4(float(u0 & 0xFFu), float((u0 >> 8) & 0xFFu), float((u0 >> 16) & 0xFFu), float((u0 >> 24) & 0xFFu)) * dm.x + dm.y;
++            const vec4 v1 = vec4(float(u1 & 0xFFu), float((u1 >> 8) & 0xFFu), float((u1 >> 16) & 0xFFu), float((u1 >> 24) & 0xFFu)) * dm.x + dm.y;
+ 
+             buf_a[buf_idx     ] = FLOAT_TYPEV2(v0.xy);
+             buf_a[buf_idx + 1 ] = FLOAT_TYPEV2(v0.zw);
+@@ -124,9 +128,10 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
+             const uint iqs = idx & 0x07;
+ 
+             const float d = float(data_a_packed16[ib].d);
+-            const i8vec2 v0 = unpack8(int32_t(data_a_packed16[ib].qs[2*iqs])).xy; // vec4 used due to #12147
+-            const i8vec2 v1 = unpack8(int32_t(data_a_packed16[ib].qs[2*iqs + 1])).xy;
+-            const vec4 v = vec4(v0.x, v0.y, v1.x, v1.y) * d;
++            const int32_t qs0 = int32_t(data_a_packed16[ib].qs[2*iqs]);
++            const int32_t qs1 = int32_t(data_a_packed16[ib].qs[2*iqs + 1]);
++            const vec4 v = vec4(bitfieldExtract(qs0, 0, 8), bitfieldExtract(qs0, 8, 8),
++                                bitfieldExtract(qs1, 0, 8), bitfieldExtract(qs1, 8, 8)) * d;
+ 
+             buf_a[buf_idx    ] = FLOAT_TYPEV2(v.xy);
+             buf_a[buf_idx + 1] = FLOAT_TYPEV2(v.zw);
+@@ -155,7 +160,8 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
+             const uint scalesi = iqs / 8;                      // 0..15
+             const uint qsshift = ((iqs % 64) / 16) * 2;        // 0,2,4,6
+ 
+-            const vec4 qs = vec4(unpack8((data_a_packed32[ib].qs[qsi / 2] >> qsshift) & 0x03030303));
++            const uint qbits2 = (data_a_packed32[ib].qs[qsi / 2] >> qsshift) & 0x03030303u;
++            const vec4 qs = vec4(float(qbits2 & 0xFFu), float((qbits2 >> 8) & 0xFFu), float((qbits2 >> 16) & 0xFFu), float((qbits2 >> 24) & 0xFFu));
+             const uint scales = data_a[ib].scales[scalesi];
+             const vec2 dm = vec2(data_a[ib].dm);
+ 
+@@ -182,8 +188,10 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
+                                   | (((data_a[ib].scales[8 + (is % 4)] >> (2 * int(is / 4))) & 3) << 4));
+             const float dl = float(data_a[ib].d) * float(us - 32);
+ 
+-            const vec2 qs = vec2(unpack8((uint(data_a_packed16[ib].qs[qsi / 2]) >> qsshift) & 0x0303).xy);
+-            const vec2 hm = vec2(unpack8(((uint(data_a_packed16[ib].hmask[hmi / 2]) >> (4 * n + halfsplit)) & 0x0101 ^ 0x0101) << 2).xy);
++            const uint qs_u = (uint(data_a_packed16[ib].qs[qsi / 2]) >> qsshift) & 0x0303u;
++            const uint hm_u = (((uint(data_a_packed16[ib].hmask[hmi / 2]) >> (4 * n + halfsplit)) & 0x0101u) ^ 0x0101u) << 2;
++            const vec2 qs = vec2(float(qs_u & 0xFFu), float((qs_u >> 8) & 0xFFu));
++            const vec2 hm = vec2(float(hm_u & 0xFFu), float((hm_u >> 8) & 0xFFu));
+ 
+             buf_a[buf_idx] = FLOAT_TYPEV2(dl * (qs.x - hm.x),
+                                           dl * (qs.y - hm.y));
+@@ -218,7 +226,8 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
+             const float d = loadd.x * sc;
+             const float m = -loadd.y * mbyte;
+ 
+-            const vec4 q = vec4(unpack8((data_a_packed32[ib].qs[qsi / 4] >> (b * 4)) & 0x0F0F0F0F));
++            const uint qbits = (data_a_packed32[ib].qs[qsi / 4] >> (b * 4)) & 0x0F0F0F0Fu;
++            const vec4 q = vec4(float(qbits & 0xFFu), float((qbits >> 8) & 0xFFu), float((qbits >> 16) & 0xFFu), float((qbits >> 24) & 0xFFu));
+ 
+             buf_a[buf_idx    ] = FLOAT_TYPEV2(fma(d, q.x, m), fma(d, q.y, m));
+             buf_a[buf_idx + 1] = FLOAT_TYPEV2(fma(d, q.z, m), fma(d, q.w, m));
+@@ -256,7 +265,8 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
+ 
+             const uint qs = (data_a_packed32[ib].qs[qsi / 4] >> (b * 4)) & 0x0F0F0F0F;
+             const uint qh = ((data_a_packed32[ib].qh[qhi / 4] >> (iqs / 16)) & 0x01010101) << 4;
+-            const vec4 q = vec4(unpack8(qs | qh));
++            const uint qbits5 = qs | qh;
++            const vec4 q = vec4(float(qbits5 & 0xFFu), float((qbits5 >> 8) & 0xFFu), float((qbits5 >> 16) & 0xFFu), float((qbits5 >> 24) & 0xFFu));
+ 
+             buf_a[buf_idx    ] = FLOAT_TYPEV2(fma(d, q.x, m), fma(d, q.y, m));
+             buf_a[buf_idx + 1] = FLOAT_TYPEV2(fma(d, q.z, m), fma(d, q.w, m));
+@@ -279,7 +289,8 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
  
              const uint ql = (uint(data_a_packed16[ib].ql[qsi]) >> b) & 0x0F0F;
              const uint qh = (uint(data_a_packed16[ib].qh[qhi]) >> qhshift) & 0x0303;
