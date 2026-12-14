@@ -4,6 +4,8 @@ project("smollm")
 # llama.cpp must be cloned at the project root as a submodule
 # git submodule add https://github.com/ggerganov/llama.cpp.git
 add_subdirectory(../../../../llama.cpp llama.cpp)
+# libadrenotools: loads a custom Vulkan driver (Turnip) from the app's own files, no root needed
+add_subdirectory(../../../../libadrenotools adrenotools)
 set(LLAMA_DIR_RELATIVE "../../../../llama.cpp")
 get_filename_component(LLAMA_DIR ${LLAMA_DIR_RELATIVE} ABSOLUTE)
 
@@ -57,7 +59,7 @@ function(build_library target_name)
     )
     target_link_libraries(
             ${target_name}
-            android log llama common
+            android log llama common adrenotools
     )
     target_link_options(
             ${target_name}

@@ -68,6 +68,14 @@ class SmolLM {
             )
         }
 
+    /** Returns "" on success, otherwise why the custom driver could not be loaded. */
+    fun useCustomVulkanDriver(hookLibDir: String, driverDir: String, driverName: String): String =
+        try {
+            setupCustomVulkanDriver(hookLibDir, driverDir, driverName)
+        } catch (t: Throwable) {
+            "setupCustomVulkanDriver failed: $t"
+        }
+
     fun loadBackends(nativeLibDir: String) {
         initBackends(nativeLibDir)
     }
@@ -163,6 +171,7 @@ class SmolLM {
     }
 
     private external fun initBackends(nativeLibDir: String)
+    private external fun setupCustomVulkanDriver(hookLibDir: String, driverDir: String, driverName: String): String
     private external fun getGpuDeviceName(): String
     private external fun loadModel(
         modelPath: String, minP: Float, temperature: Float, topP: Float, topK: Int,
