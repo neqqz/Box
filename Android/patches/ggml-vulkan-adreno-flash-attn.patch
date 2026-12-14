@@ -1,0 +1,99 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 702a249..190dbe7 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -2937,6 +2937,10 @@ static vk_fa_tuning_params get_fa_tuning_params_scalar(const vk_device& device,
+         // Disable subgroup use due to performance issues when enforcing subgroup sizes
+         result.subgroup_size = 32;
+         result.disable_subgroups = true;
++    } else if (!device->subgroup_shuffle || !device->subgroup_vote) {
++        // Fall back to shared-memory reductions when subgroup shuffle/vote are unavailable (e.g. Adreno)
++        result.subgroup_size = 32;
++        result.disable_subgroups = true;
+     } else if (device->vendor_id == VK_VENDOR_ID_AMD && device->architecture != AMD_GCN) {
+         result.subgroup_size = n_rows < 4 ? 32 : device->subgroup_size;
+     } else {
+@@ -9059,7 +9063,7 @@ static void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx
+     }
+ 
+     // Only use mask opt when the mask is fairly large. This hasn't been tuned extensively.
+-    bool use_mask_opt = mask && nem1 >= 32 && nem0 * nem1 > 32768 && nem0 >= tuning_params.block_cols * 16;
++    bool use_mask_opt = ctx->device->subgroup_arithmetic && mask && nem1 >= 32 && nem0 * nem1 > 32768 && nem0 >= tuning_params.block_cols * 16;
+     vk_fa_pipeline_state fa_pipeline_state = get_fa_pipeline_state(ctx->device, tuning_params, HSK, HSV, aligned, f32acc,
+                                                                    mask != nullptr, use_mask_opt, logit_softcap != 0);
+ 
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
+index 6e6bdab..63b4996 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
+@@ -225,15 +225,28 @@ void main() {
+                         }
+                     }
+                 }
+-                // skip the block if the mask is entirely -inf
+-                bool all_less = subgroupAll(max_mask <= NEG_FLT_MAX_OVER_2);
+-                barrier();
+-                if (gl_SubgroupInvocationID == 0) {
+-                    tmpsh[gl_SubgroupID] = all_less ? NEG_FLT_MAX_OVER_2 : 0.0f;
+-                }
+-                barrier();
+-                [[unroll]] for (uint s = 0; s < gl_NumSubgroups; ++s) {
+-                    max_mask = max(max_mask, tmpsh[s]);
++                if (SubGroupSize > 0) {
++                    // skip the block if the mask is entirely -inf
++                    bool all_less = subgroupAll(max_mask <= NEG_FLT_MAX_OVER_2);
++                    barrier();
++                    if (gl_SubgroupInvocationID == 0) {
++                        tmpsh[gl_SubgroupID] = all_less ? NEG_FLT_MAX_OVER_2 : 0.0f;
++                    }
++                    barrier();
++                    [[unroll]] for (uint s = 0; s < gl_NumSubgroups; ++s) {
++                        max_mask = max(max_mask, tmpsh[s]);
++                    }
++                } else {
++                    barrier();
++                    tmpsh[tid] = max_mask;
++                    barrier();
++                    [[unroll]] for (uint s = WorkGroupSize / 2; s > 0; s >>= 1) {
++                        if (tid < s) {
++                            tmpsh[tid] = max(tmpsh[tid], tmpsh[tid ^ s]);
++                        }
++                        barrier();
++                    }
++                    max_mask = tmpsh[0];
+                 }
+                 if (max_mask <= NEG_FLT_MAX_OVER_2) {
+                     continue;
+@@ -456,11 +469,28 @@ void main() {
+         }
+ #endif // MMQ
+ 
+-        [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
+-            // Compute sum across the D_split
+-            [[unroll]] for (uint s = D_split / 2; s > 0; s >>= 1) {
++        if (SubGroupSize > 0) {
++            [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
++                // Compute sum across the D_split
++                [[unroll]] for (uint s = D_split / 2; s > 0; s >>= 1) {
++                    [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
++                        Sf[r][c] += subgroupShuffleXor(Sf[r][c], s);
++                    }
++                }
++            }
++        } else if (D_split > 1) {
++            [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
+                 [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
+-                    Sf[r][c] += subgroupShuffleXor(Sf[r][c], s);
++                    barrier();
++                    tmpsh[tid] = float(Sf[r][c]);
++                    barrier();
++                    [[unroll]] for (uint s = D_split / 2; s > 0; s >>= 1) {
++                        if (d_tid < s) {
++                            tmpsh[tid] += tmpsh[tid ^ s];
++                        }
++                        barrier();
++                    }
++                    Sf[r][c] = ACC_TYPE(tmpsh[tid - d_tid]);
+                 }
+             }
+         }
