@@ -1,0 +1,137 @@
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/dequant_funcs.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/dequant_funcs.glsl
+index 88d07d2..4f12df5 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/dequant_funcs.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/dequant_funcs.glsl
+@@ -81,9 +81,10 @@ vec2 dequantize(uint ib, uint iqs, uint a_offset) {
+     return vec2(int(data_a[a_offset + ib].qs[iqs]), int(data_a[a_offset + ib].qs[iqs + 1]));
+ }
+ vec4 dequantize4(uint ib, uint iqs, uint a_offset) {
+-    const i8vec2 v0 = unpack8(int32_t(data_a_packed16[a_offset + ib].qs[iqs/2])).xy; // vec4 used due to #12147
+-    const i8vec2 v1 = unpack8(int32_t(data_a_packed16[a_offset + ib].qs[iqs/2 + 1])).xy;
+-    return vec4(v0.x, v0.y, v1.x, v1.y);
++    const int32_t qs0 = int32_t(data_a_packed16[a_offset + ib].qs[iqs/2]);
++    const int32_t qs1 = int32_t(data_a_packed16[a_offset + ib].qs[iqs/2 + 1]);
++    return vec4(bitfieldExtract(qs0, 0, 8), bitfieldExtract(qs0, 8, 8),
++                bitfieldExtract(qs1, 0, 8), bitfieldExtract(qs1, 8, 8));
+ }
+ #endif
+ 
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl
+index 6f34924..bec4c0f 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl
+@@ -239,15 +239,15 @@ FLOAT_TYPEV4 dequantize4(uint ib, uint iqs, uint a_offset, uint binding_idx) {
+ #define BLOCK_BYTE_SIZE 34
+ FLOAT_TYPEV4 dequantize4(uint ib, uint iqs, uint a_offset, uint binding_idx) {
+     if (binding_idx == BINDING_IDX_K) {
+-        const i8vec2 v0 = unpack8(int32_t(k_packed.k_data_packed16[a_offset + ib].qs[iqs / 2])).xy; // vec4 used due to #12147
+-        const i8vec2 v1 = unpack8(int32_t(k_packed.k_data_packed16[a_offset + ib].qs[iqs / 2 + 1])).xy;
++        const int32_t qs0 = int32_t(k_packed.k_data_packed16[a_offset + ib].qs[iqs / 2]);
++        const int32_t qs1 = int32_t(k_packed.k_data_packed16[a_offset + ib].qs[iqs / 2 + 1]);
+ 
+-        return FLOAT_TYPE(k_packed.k_data_packed16[a_offset + ib].d) * FLOAT_TYPEV4(v0.x, v0.y, v1.x, v1.y);
++        return FLOAT_TYPE(k_packed.k_data_packed16[a_offset + ib].d) * FLOAT_TYPEV4(bitfieldExtract(qs0, 0, 8), bitfieldExtract(qs0, 8, 8), bitfieldExtract(qs1, 0, 8), bitfieldExtract(qs1, 8, 8));
+     } else {
+-        const i8vec2 v0 = unpack8(int32_t(v_packed.v_data_packed16[a_offset + ib].qs[iqs / 2])).xy; // vec4 used due to #12147
+-        const i8vec2 v1 = unpack8(int32_t(v_packed.v_data_packed16[a_offset + ib].qs[iqs / 2 + 1])).xy;
++        const int32_t qs0 = int32_t(v_packed.v_data_packed16[a_offset + ib].qs[iqs / 2]);
++        const int32_t qs1 = int32_t(v_packed.v_data_packed16[a_offset + ib].qs[iqs / 2 + 1]);
+ 
+-        return FLOAT_TYPE(v_packed.v_data_packed16[a_offset + ib].d) * FLOAT_TYPEV4(v0.x, v0.y, v1.x, v1.y);
++        return FLOAT_TYPE(v_packed.v_data_packed16[a_offset + ib].d) * FLOAT_TYPEV4(bitfieldExtract(qs0, 0, 8), bitfieldExtract(qs0, 8, 8), bitfieldExtract(qs1, 0, 8), bitfieldExtract(qs1, 8, 8));
+     }
+ }
+ #endif
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl
+index 6e4a29d..55e27f3 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl
+@@ -279,7 +279,8 @@ void load_a_to_shmem(const uint pos_a, const uint row, const uint col, const uin
+ 
+             const uint ql = (uint(data_a_packed16[ib].ql[qsi]) >> b) & 0x0F0F;
+             const uint qh = (uint(data_a_packed16[ib].qh[qhi]) >> qhshift) & 0x0303;
+-            const vec2 q = (vec2(unpack8(ql | (qh << 4)).xy) - 32) * dscale;
++            const uint qval = ql | (qh << 4);
++            const vec2 q = (vec2(float(qval & 0xFFu), float((qval >> 8) & 0xFFu)) - 32.0f) * dscale;
+ 
+             buf_a[buf_idx] = FLOAT_TYPEV2(q.x, q.y);
+ #elif defined(DATA_A_IQ1_S)
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_funcs.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_funcs.glsl
+index 59931b0..dd84ff1 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_funcs.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_funcs.glsl
+@@ -204,7 +204,8 @@ void block_a_to_shmem(const uint buf_ib, const uint ib, const uint iqs) {
+ 
+     if (iqs == 0) {
+         buf_a[buf_ib].dm = FLOAT_TYPEV2(data_a_packed32[ib_k].dm);
+-        buf_a[buf_ib].scales = unpack8(uint32_t(data_a_packed16[ib_k].scales[iqs_k / 8])).xy; // vec4 used due to #12147
++        const uint32_t sc = uint32_t(data_a_packed16[ib_k].scales[iqs_k / 8]);
++        buf_a[buf_ib].scales = u8vec2(uint8_t(sc & 0xFFu), uint8_t((sc >> 8) & 0xFFu));
+     }
+ }
+ 
+@@ -248,23 +249,24 @@ void block_a_to_shmem(const uint buf_ib, const uint ib, const uint iqs) {
+     // Repack 2x4 quants into one int
+     // Add the 3rd bit instead of subtracting it to allow packing the quants
+     // vec4 for unpack8 used due to #12147
+-    const i8vec2 vals00 = unpack8(int32_t(int16_t((data_a_packed16[ib_k].qs[qs_idx * 2        ] >> qs_shift) & uint16_t(0x0303)))).xy |
+-                          unpack8(int32_t(int16_t(((data_a_packed16[ib_k].hmask[hm_idx * 2    ] >> hm_shift) & uint16_t(0x0101))) << 2)).xy;
+-    const i8vec2 vals01 = unpack8(int32_t(int16_t((data_a_packed16[ib_k].qs[qs_idx * 2 + 1    ] >> qs_shift) & uint16_t(0x0303)))).xy |
+-                          unpack8(int32_t(int16_t(((data_a_packed16[ib_k].hmask[hm_idx * 2 + 1] >> hm_shift) & uint16_t(0x0101))) << 2)).xy;
+-    const i8vec2 vals10 = unpack8(int32_t(int16_t((data_a_packed16[ib_k].qs[qs_idx * 2 + 2    ] >> qs_shift) & uint16_t(0x0303)))).xy |
+-                          unpack8(int32_t(int16_t(((data_a_packed16[ib_k].hmask[hm_idx * 2 + 2] >> hm_shift) & uint16_t(0x0101))) << 2)).xy;
+-    const i8vec2 vals11 = unpack8(int32_t(int16_t((data_a_packed16[ib_k].qs[qs_idx * 2 + 3    ] >> qs_shift) & uint16_t(0x0303)))).xy |
+-                          unpack8(int32_t(int16_t(((data_a_packed16[ib_k].hmask[hm_idx * 2 + 3] >> hm_shift) & uint16_t(0x0101))) << 2)).xy;
+-    buf_a[buf_ib].qs[iqs] = pack32(u8vec4(vals00.x, vals00.y, vals01.x, vals01.y)) |
+-                           (pack32(u8vec4(vals10.x, vals10.y, vals11.x, vals11.y)) << 4);
++    const uint32_t v00 = uint32_t((data_a_packed16[ib_k].qs[qs_idx * 2        ] >> qs_shift) & uint16_t(0x0303)) |
++                         (uint32_t((data_a_packed16[ib_k].hmask[hm_idx * 2    ] >> hm_shift) & uint16_t(0x0101)) << 2);
++    const uint32_t v01 = uint32_t((data_a_packed16[ib_k].qs[qs_idx * 2 + 1    ] >> qs_shift) & uint16_t(0x0303)) |
++                         (uint32_t((data_a_packed16[ib_k].hmask[hm_idx * 2 + 1] >> hm_shift) & uint16_t(0x0101)) << 2);
++    const uint32_t v10 = uint32_t((data_a_packed16[ib_k].qs[qs_idx * 2 + 2    ] >> qs_shift) & uint16_t(0x0303)) |
++                         (uint32_t((data_a_packed16[ib_k].hmask[hm_idx * 2 + 2] >> hm_shift) & uint16_t(0x0101)) << 2);
++    const uint32_t v11 = uint32_t((data_a_packed16[ib_k].qs[qs_idx * 2 + 3    ] >> qs_shift) & uint16_t(0x0303)) |
++                         (uint32_t((data_a_packed16[ib_k].hmask[hm_idx * 2 + 3] >> hm_shift) & uint16_t(0x0101)) << 2);
++    buf_a[buf_ib].qs[iqs] = pack32(u8vec4(uint8_t(v00 & 0xFFu), uint8_t((v00 >> 8) & 0xFFu), uint8_t(v01 & 0xFFu), uint8_t((v01 >> 8) & 0xFFu))) |
++                           (pack32(u8vec4(uint8_t(v10 & 0xFFu), uint8_t((v10 >> 8) & 0xFFu), uint8_t(v11 & 0xFFu), uint8_t((v11 >> 8) & 0xFFu))) << 4);
+ 
+     if (iqs == 0) {
+         const uint is = iqs_k / 4;
+-        const i8vec2 scales = i8vec2(unpack8(uint32_t(((data_a_packed16[ib_k].scales[(is % 8      ) / 2] >> (4 * (is / 8))) & 0x0F0F) |
+-                                                     (((data_a_packed16[ib_k].scales[(8 + (is % 4)) / 2] >> (2 * (is / 4))) & 0x0303) << 4))).xy); // vec4 used due to #12147
++        const uint32_t sc = uint32_t(((data_a_packed16[ib_k].scales[(is % 8      ) / 2] >> (4 * (is / 8))) & 0x0F0F) |
++                                     (((data_a_packed16[ib_k].scales[(8 + (is % 4)) / 2] >> (2 * (is / 4))) & 0x0303) << 4));
++        const vec2 scales = vec2(float(sc & 0xFFu), float((sc >> 8) & 0xFFu));
+ 
+-        buf_a[buf_ib].d_scales = FLOAT_TYPEV2(float(data_a_packed16[ib_k].d) * vec2(scales - 32));
++        buf_a[buf_ib].d_scales = FLOAT_TYPEV2(float(data_a_packed16[ib_k].d) * (scales - 32.0f));
+     }
+ }
+ 
+@@ -375,17 +377,19 @@ void block_a_to_shmem(const uint buf_ib, const uint ib, const uint iqs) {
+     const uint qh_idx = (iqs_k / 32) * 8 + iqs;
+     const uint qh_shift = ((iqs_k % 32) / 8) * 2;
+ 
+-    const i8vec2 vals00 = (unpack8(int32_t((data_a_packed16[ib_k].ql[ql_idx * 2    ] >> ql_shift) & uint16_t(0x0F0F))).xy |
+-                          unpack8(int32_t(((data_a_packed16[ib_k].qh[qh_idx * 2    ] >> qh_shift) & uint16_t(0x0303)) << 4)).xy) - int8_t(32);
+-    const i8vec2 vals01 = (unpack8(int32_t((data_a_packed16[ib_k].ql[ql_idx * 2 + 1] >> ql_shift) & uint16_t(0x0F0F))).xy |
+-                          unpack8(int32_t(((data_a_packed16[ib_k].qh[qh_idx * 2 + 1] >> qh_shift) & uint16_t(0x0303)) << 4)).xy) - int8_t(32);
+-    buf_a[buf_ib].qs[iqs] = pack32(i8vec4(vals00.x, vals00.y, vals01.x, vals01.y));
++    const int32_t v00 = int32_t(((data_a_packed16[ib_k].ql[ql_idx * 2    ] >> ql_shift) & uint16_t(0x0F0F)) |
++                                (((data_a_packed16[ib_k].qh[qh_idx * 2    ] >> qh_shift) & uint16_t(0x0303)) << 4));
++    const int32_t v01 = int32_t(((data_a_packed16[ib_k].ql[ql_idx * 2 + 1] >> ql_shift) & uint16_t(0x0F0F)) |
++                                (((data_a_packed16[ib_k].qh[qh_idx * 2 + 1] >> qh_shift) & uint16_t(0x0303)) << 4));
++    buf_a[buf_ib].qs[iqs] = pack32(i8vec4(int8_t((v00 & 0xFF) - 32), int8_t(((v00 >> 8) & 0xFF) - 32),
++                                          int8_t((v01 & 0xFF) - 32), int8_t(((v01 >> 8) & 0xFF) - 32)));
+ 
+     if (iqs == 0) {
+         const uint is = iqs_k / 4;
+-        const i8vec2 scales = unpack8(int32_t(data_a_packed16[ib_k].scales[is / 2])).xy;
++        const int32_t sc = int32_t(data_a_packed16[ib_k].scales[is / 2]);
++        const vec2 scales = vec2(float(bitfieldExtract(sc, 0, 8)), float(bitfieldExtract(sc, 8, 8)));
+ 
+-        buf_a[buf_ib].d_scales = FLOAT_TYPEV2(float(data_a_packed16[ib_k].d) * vec2(scales));
++        buf_a[buf_ib].d_scales = FLOAT_TYPEV2(float(data_a_packed16[ib_k].d) * scales);
+     }
+ }
+ 

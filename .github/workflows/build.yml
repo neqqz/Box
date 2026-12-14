@@ -42,6 +42,7 @@ jobs:
           git apply ../../patches/ggml-vulkan-adreno-no-fused-gdn.patch
           git apply ../../patches/ggml-vulkan-adreno-no-subgroup-ops.patch
           git apply ../../patches/ggml-vulkan-adreno-flash-attn.patch
+          git apply ../../patches/ggml-vulkan-adreno-unpack8.patch
           git apply ../../patches/ggml-vulkan-debug-block-ops.patch
 
       - name: Configure release signing if secrets are present
