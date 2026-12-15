@@ -70,7 +70,6 @@
     <application
         android:name="com.box.gallery.GalleryApplication"
         android:allowBackup="false"
-        android:extractNativeLibs="true"
         android:hasFragileUserData="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
