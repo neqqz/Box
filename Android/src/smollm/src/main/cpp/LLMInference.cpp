@@ -119,16 +119,20 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     }
 
     if (enableSpeculativeDecoding) {
-        _specParams = common_params_speculative{};
-        _specParams.type = COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE;
-        _specParams.n_max = 6;
-        _specParams.n_min = 0;
-        _specParams.ngram_size_n = 8;
-        _specParams.ngram_size_m = 32;
-        _specParams.ngram_min_hits = 1;
-        _spec = common_speculative_init(_specParams, _ctx);
-        if (_spec) {
-            LOGi("Self-speculative decoding (ngram-simple) initialized");
+        if (llama_model_is_recurrent(_model) || !common_speculative_is_compat(_ctx)) {
+            LOGi("Self-speculative decoding skipped: model/context does not support partial sequence removal");
+        } else {
+            _specParams = common_params_speculative{};
+            _specParams.type = COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE;
+            _specParams.n_max = 6;
+            _specParams.n_min = 0;
+            _specParams.ngram_size_n = 8;
+            _specParams.ngram_size_m = 32;
+            _specParams.ngram_min_hits = 1;
+            _spec = common_speculative_init(_specParams, _ctx);
+            if (_spec) {
+                LOGi("Self-speculative decoding (ngram-simple) initialized");
+            }
         }
     }
 
