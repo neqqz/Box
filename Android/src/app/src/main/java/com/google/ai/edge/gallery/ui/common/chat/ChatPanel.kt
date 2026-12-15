@@ -18,7 +18,11 @@ package com.google.ai.edge.gallery.ui.common.chat
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
+import androidx.camera.core.CameraSelector
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -47,6 +51,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -86,6 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -196,6 +202,61 @@ fun ChatPanel(
   var pickedAudioClipsCount by remember { mutableIntStateOf(0) }
 
   val context = androidx.compose.ui.platform.LocalContext.current
+  val scope = rememberCoroutineScope()
+  var liveCameraActive by remember { mutableStateOf(false) }
+  var latestCameraFrame by remember { mutableStateOf<Bitmap?>(null) }
+  var voiceInputActive by remember { mutableStateOf(false) }
+
+  LaunchedEffect(selectedModel.llmSupportImage) {
+    if (!selectedModel.llmSupportImage) {
+      liveCameraActive = false
+      latestCameraFrame = null
+    }
+  }
+
+  LaunchedEffect(liveCameraActive, voiceInputActive) {
+    if (liveCameraActive && !voiceInputActive) {
+      while (liveCameraActive && !voiceInputActive) {
+        if (!uiState.inProgress) {
+          val frame = latestCameraFrame
+          if (frame != null) {
+            onSendMessage(
+              selectedModel,
+              listOf(
+                ChatMessageImage(
+                  bitmaps = listOf(frame),
+                  imageBitMaps = listOf(frame.asImageBitmap()),
+                  side = ChatSide.USER,
+                ),
+                ChatMessageText(
+                  content = "Describe what you see briefly.",
+                  side = ChatSide.USER,
+                ),
+              ),
+            )
+            delay(3500)
+          } else {
+            delay(400)
+          }
+        } else {
+          delay(400)
+        }
+      }
+    }
+  }
+
+  var boxTtsJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+  var activeAudioTrack by remember { mutableStateOf<AudioTrack?>(null) }
+  val stopBoxTts: () -> Unit = {
+    boxTtsJob?.cancel()
+    boxTtsJob = null
+    try {
+      activeAudioTrack?.stop()
+      activeAudioTrack?.release()
+    } catch (_: Throwable) {}
+    activeAudioTrack = null
+  }
+
   var ttsReady by remember { mutableStateOf(false) }
   val tts = remember {
     var instance: TextToSpeech? = null
@@ -209,6 +270,7 @@ fun ChatPanel(
       android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == "voice_reply_enabled" && !prefs.getBoolean("voice_reply_enabled", false)) {
           tts?.stop()
+          stopBoxTts()
         }
       }
     chatPrefs.registerOnSharedPreferenceChangeListener(listener)
@@ -216,6 +278,7 @@ fun ChatPanel(
       chatPrefs.unregisterOnSharedPreferenceChangeListener(listener)
       tts?.stop()
       tts?.shutdown()
+      stopBoxTts()
     }
   }
   var prevInProgress by remember { mutableStateOf(false) }
@@ -232,7 +295,17 @@ fun ChatPanel(
     val finished = prevInProgress && !uiState.inProgress
     prevInProgress = uiState.inProgress
 
-    if (!ttsReady || !voiceReply || inAppTtsOnly) {
+    if (!voiceReply) {
+      if (finished) spokenLength = 0
+      return@LaunchedEffect
+    }
+
+    val boxTtsEngine = modelManagerViewModel.getTaskById("tts")
+      ?.models
+      ?.firstOrNull { it.instance is com.google.ai.edge.gallery.engine.BoxTtsEngine }
+      ?.instance as? com.google.ai.edge.gallery.engine.BoxTtsEngine
+
+    if ((boxTtsEngine == null && (!ttsReady || inAppTtsOnly))) {
       if (finished) spokenLength = 0
       return@LaunchedEffect
     }
@@ -242,6 +315,46 @@ fun ChatPanel(
       ?.content
       ?.trim()
       .orEmpty()
+
+    if (boxTtsEngine != null) {
+      if (finished && replyText.isNotEmpty()) {
+        stopBoxTts()
+        boxTtsJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+          val samples = boxTtsEngine.synthesize(replyText) ?: return@launch
+          if (samples.isEmpty()) return@launch
+          val pcm = ShortArray(samples.size) { i ->
+            (samples[i].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+          }
+          val minBuf = AudioTrack.getMinBufferSize(
+            boxTtsEngine.sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+          ).coerceAtLeast(pcm.size * 2)
+          val track = AudioTrack.Builder()
+            .setAudioAttributes(
+              AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            )
+            .setAudioFormat(
+              AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(boxTtsEngine.sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            )
+            .setBufferSizeInBytes(minBuf)
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .build()
+          activeAudioTrack = track
+          track.write(pcm, 0, pcm.size)
+          track.play()
+        }
+        spokenLength = 0
+      }
+      return@LaunchedEffect
+    }
 
     if (realtimeVoice && uiState.inProgress && replyText.length > spokenLength) {
       val remaining = replyText.substring(spokenLength)
@@ -651,6 +764,18 @@ fun ChatPanel(
 
       aboveInputComposable(selectedModel)
 
+      if (liveCameraActive) {
+        com.google.ai.edge.gallery.ui.common.LiveCameraView(
+          onBitmap = { bitmap, imageProxy ->
+            latestCameraFrame = bitmap
+            imageProxy.close()
+          },
+          modifier = Modifier.fillMaxWidth().height(300.dp),
+          preferredSize = 512,
+          cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA,
+        )
+      }
+
       MessageInputText(
         task = task,
         modelManagerViewModel = modelManagerViewModel,
@@ -664,11 +789,28 @@ fun ChatPanel(
           modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZING,
         textFieldPlaceHolderRes = task.textInputPlaceHolderRes,
         onValueChanged = { curMessage = it },
-        onSendMessage = {
+        onSendMessage = { msgs ->
           if (chatPrefs.getBoolean("haptic_on_send", false)) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
           }
-          onSendMessage(selectedModel, it)
+          val finalMessages =
+            if (
+              liveCameraActive &&
+                latestCameraFrame != null &&
+                msgs.none { it is ChatMessageImage }
+            ) {
+              val frame = latestCameraFrame!!
+              listOf(
+                ChatMessageImage(
+                  bitmaps = listOf(frame),
+                  imageBitMaps = listOf(frame.asImageBitmap()),
+                  side = ChatSide.USER,
+                )
+              ) + msgs
+            } else {
+              msgs
+            }
+          onSendMessage(selectedModel, finalMessages)
           curMessage = ""
           // Hide software keyboard.
           focusManager.clearFocus()
@@ -703,6 +845,19 @@ fun ChatPanel(
         showDocumentPicker = task.id == BuiltInTaskId.LLM_CHAT,
         showStopButtonWhenInProgress = showStopButtonInInputWhenInProgress,
         onImageLimitExceeded = { showImageLimitBanner = true },
+        liveCameraActive = liveCameraActive,
+        onLiveCameraToggle = {
+          liveCameraActive = !liveCameraActive
+          if (!liveCameraActive) {
+            latestCameraFrame = null
+          }
+        },
+        voiceInputActive = voiceInputActive,
+        onVoiceInputActiveChanged = { voiceInputActive = it },
+        onStopTts = {
+          tts?.stop()
+          stopBoxTts()
+        },
       )
     }
   }

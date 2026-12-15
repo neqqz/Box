@@ -22,6 +22,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.widget.Toast
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.hardware.Sensor
@@ -59,6 +61,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -133,14 +136,17 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.common.AudioClip
 import com.google.ai.edge.gallery.common.convertWavToMonoWithMaxSeconds
 import com.google.ai.edge.gallery.common.decodeSampledBitmapFromUri
 import com.google.ai.edge.gallery.common.rotateBitmap
+import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.MAX_AUDIO_CLIP_COUNT
 import com.google.ai.edge.gallery.data.MAX_IMAGE_COUNT
 import com.google.ai.edge.gallery.data.MAX_IMAGE_COUNT_AI_CORE
+import com.google.ai.edge.gallery.data.ModelDownloadStatusType
 import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.SAMPLE_RATE
 import com.google.ai.edge.gallery.data.Task
@@ -148,6 +154,8 @@ import com.google.ai.edge.gallery.runtime.WebSearchHelper
 import com.google.ai.edge.gallery.ui.common.getTaskIconColor
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.bodyLargeNarrow
+import com.google.ai.edge.gallery.ui.whisper.WhisperViewModel
+import com.google.ai.edge.gallery.whisper.WhisperEngine
 import java.io.FileInputStream
 import java.util.concurrent.Executors
 import android.provider.OpenableColumns
@@ -195,6 +203,11 @@ fun MessageInputText(
   showStopButtonWhenInProgress: Boolean = false,
   onImageLimitExceeded: () -> Unit = {},
   showDocumentPicker: Boolean = false,
+  liveCameraActive: Boolean = false,
+  onLiveCameraToggle: () -> Unit = {},
+  voiceInputActive: Boolean = false,
+  onVoiceInputActiveChanged: (Boolean) -> Unit = {},
+  onStopTts: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -288,6 +301,78 @@ fun MessageInputText(
     showAudioRecorder = true
     onSetAudioRecorderVisible(true)
   }
+
+  val whisperViewModel: WhisperViewModel = hiltViewModel()
+  val whisperUiState by whisperViewModel.uiState.collectAsState()
+
+  LaunchedEffect(whisperUiState.transcript, whisperUiState.isTranscribing, whisperUiState.isRecording) {
+    val spoken = whisperUiState.transcript.trim()
+    if (spoken.isNotEmpty() && !whisperUiState.isTranscribing && !whisperUiState.isRecording) {
+      whisperViewModel.clearTranscript()
+      onVoiceInputActiveChanged(false)
+      onSendMessage(listOf(ChatMessageText(content = spoken, side = ChatSide.USER)))
+    }
+  }
+
+  val startVoiceInputAction: () -> Unit = {
+    onStopTts()
+    val whisperTask = modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER)
+    val loadedWhisper = whisperTask?.models?.firstOrNull { it.instance is WhisperEngine }
+    if (loadedWhisper != null) {
+      onVoiceInputActiveChanged(true)
+      whisperViewModel.startRecording()
+    } else if (showAudioPicker) {
+      handleClickRecordAudioClip()
+    } else {
+      val downloadedWhisper =
+        whisperTask?.models?.firstOrNull { model ->
+          modelManagerUiState.modelDownloadStatus[model.name]?.status ==
+            ModelDownloadStatusType.SUCCEEDED && model.instance == null
+        }
+      if (downloadedWhisper != null) {
+        Toast.makeText(context, "Loading voice model…", Toast.LENGTH_SHORT).show()
+        modelManagerViewModel.initializeModel(
+          context = context,
+          task = whisperTask,
+          model = downloadedWhisper,
+        )
+      } else if (SpeechRecognizer.isRecognitionAvailable(context)) {
+        val intent =
+          Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+              RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+              RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+          }
+        speechInputLauncher.launch(intent)
+      } else {
+        Toast.makeText(
+            context,
+            "Open the Voice tab and download a Whisper or SenseVoice model to use the mic.",
+            Toast.LENGTH_LONG,
+          )
+          .show()
+      }
+    }
+  }
+
+  val voiceInputPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+      permissionGranted ->
+      if (permissionGranted) {
+        startVoiceInputAction()
+      }
+    }
+
+  val liveCameraPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+      permissionGranted ->
+      if (permissionGranted) {
+        onLiveCameraToggle()
+      }
+    }
 
   // Permission request when recording audio clips.
   val recordAudioClipsPermissionLauncher =
@@ -496,6 +581,7 @@ fun MessageInputText(
                     OutlinedIconButton(
                       enabled = enableAddButton,
                       onClick = { showAddContentMenu = true },
+                      modifier = Modifier.size(44.dp),
                       colors =
                         IconButtonDefaults.iconButtonColors(
                           disabledContentColor =
@@ -515,7 +601,7 @@ fun MessageInputText(
                       Icon(
                         Icons.Outlined.Add,
                         contentDescription = stringResource(R.string.cd_add_content_icon),
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(26.dp),
                       )
                     }
 
@@ -661,6 +747,7 @@ fun MessageInputText(
                     OutlinedButton(
                       onClick = onSkillsClicked,
                       enabled = !inProgress && !isResettingSession && !modelInitializing,
+                      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                       Text(stringResource(R.string.skills))
                     }
@@ -677,43 +764,64 @@ fun MessageInputText(
                   ) {
                     Row(
                       verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(2.dp),
-                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                      horizontalArrangement = Arrangement.spacedBy(4.dp),
+                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                     ) {
                       // Mic (voice input / dictation).
+                      val micActive = voiceInputActive || whisperUiState.isRecording
+                      val micBg by animateColorAsState(
+                        targetValue =
+                          if (micActive) MaterialTheme.colorScheme.errorContainer
+                          else Color.Transparent,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "mic_bg",
+                      )
+                      val micTint by animateColorAsState(
+                        targetValue =
+                          if (micActive) MaterialTheme.colorScheme.onErrorContainer
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "mic_tint",
+                      )
                       IconButton(
                         enabled = !inProgress && !isResettingSession,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(38.dp),
                         onClick = {
-                          val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(
-                              RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                              RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                            )
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak now")
-                          }
-                          if (intent.resolveActivity(context.packageManager) != null) {
-                            speechInputLauncher.launch(intent)
+                          if (micActive) {
+                            onStopTts()
+                            val whisperTask = modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER)
+                            val loadedWhisper =
+                              whisperTask?.models?.firstOrNull { it.instance is WhisperEngine }
+                            if (whisperUiState.isRecording && loadedWhisper != null) {
+                              whisperViewModel.stopRecordingAndTranscribe(loadedWhisper)
+                            } else {
+                              onVoiceInputActiveChanged(false)
+                            }
                           } else {
                             when (PackageManager.PERMISSION_GRANTED) {
                               ContextCompat.checkSelfPermission(
                                 context,
                                 Manifest.permission.RECORD_AUDIO,
-                              ) -> handleClickRecordAudioClip()
+                              ) -> startVoiceInputAction()
                               else ->
-                                recordAudioClipsPermissionLauncher.launch(
+                                voiceInputPermissionLauncher.launch(
                                   Manifest.permission.RECORD_AUDIO
                                 )
                             }
                           }
                         },
                       ) {
-                        Icon(
-                          Icons.Rounded.Mic,
-                          contentDescription = "Voice input toggle",
-                          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(18.dp),
-                        )
+                        Box(
+                          contentAlignment = Alignment.Center,
+                          modifier = Modifier.size(32.dp).clip(CircleShape).background(micBg),
+                        ) {
+                          Icon(
+                            Icons.Rounded.Mic,
+                            contentDescription = "Voice input toggle",
+                            tint = micTint,
+                            modifier = Modifier.size(21.dp),
+                          )
+                        }
                       }
 
                       // Web search toggle (compact Material 3 animated circle).
@@ -741,12 +849,12 @@ fun MessageInputText(
                       )
                       IconButton(
                         onClick = { WebSearchHelper.setEnabled(context, !webSearchEnabled) },
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(38.dp),
                       ) {
                         Box(
                           contentAlignment = Alignment.Center,
                           modifier =
-                            Modifier.size(26.dp)
+                            Modifier.size(32.dp)
                               .scale(webSearchScale)
                               .clip(CircleShape)
                               .background(webSearchBg),
@@ -755,58 +863,99 @@ fun MessageInputText(
                             Icons.Rounded.Public,
                             contentDescription = "Web search toggle",
                             tint = webSearchTint,
-                            modifier = Modifier.size(17.dp),
+                            modifier = Modifier.size(20.dp),
                           )
                         }
                       }
 
                       // Speaker (voice reply toggle).
+                      val speakerBg by animateColorAsState(
+                        targetValue =
+                          if (voiceReplyEnabled) MaterialTheme.colorScheme.primaryContainer
+                          else Color.Transparent,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "speaker_bg",
+                      )
+                      val speakerTint by animateColorAsState(
+                        targetValue =
+                          if (voiceReplyEnabled) MaterialTheme.colorScheme.onPrimaryContainer
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "speaker_tint",
+                      )
                       IconButton(
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(38.dp),
                         onClick = {
-                          voiceReplyEnabled = !voiceReplyEnabled
+                          val next = !voiceReplyEnabled
+                          if (!next) {
+                            onStopTts()
+                          }
+                          voiceReplyEnabled = next
                           context
                             .getSharedPreferences("box_settings", android.content.Context.MODE_PRIVATE)
                             .edit()
-                            .putBoolean("voice_reply_enabled", voiceReplyEnabled)
+                            .putBoolean("voice_reply_enabled", next)
                             .apply()
                         },
                       ) {
-                        Icon(
-                          if (voiceReplyEnabled) Icons.AutoMirrored.Rounded.VolumeUp
-                          else Icons.AutoMirrored.Rounded.VolumeOff,
-                          contentDescription = "Voice reply toggle",
-                          tint =
-                            if (voiceReplyEnabled) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(18.dp),
-                        )
+                        Box(
+                          contentAlignment = Alignment.Center,
+                          modifier = Modifier.size(32.dp).clip(CircleShape).background(speakerBg),
+                        ) {
+                          Icon(
+                            if (voiceReplyEnabled) Icons.AutoMirrored.Rounded.VolumeUp
+                            else Icons.AutoMirrored.Rounded.VolumeOff,
+                            contentDescription = "Voice reply toggle",
+                            tint = speakerTint,
+                            modifier = Modifier.size(21.dp),
+                          )
+                        }
                       }
 
-                      // Camera.
-                      IconButton(
-                        enabled = !inProgress && !isResettingSession,
-                        modifier = Modifier.size(32.dp),
-                        onClick = {
-                          when (PackageManager.PERMISSION_GRANTED) {
-                            ContextCompat.checkSelfPermission(
-                              context,
-                              Manifest.permission.CAMERA,
-                            ) -> {
-                              showCameraCaptureBottomSheet = true
-                            }
-                            else -> {
-                              takePicturePermissionLauncher.launch(Manifest.permission.CAMERA)
-                            }
-                          }
-                        },
-                      ) {
-                        Icon(
-                          Icons.Rounded.Videocam,
-                          contentDescription = "Camera",
-                          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(18.dp),
+                      // Live camera mode (visible when model supports image).
+                      if (modelManagerUiState.selectedModel.llmSupportImage) {
+                        val cameraBg by animateColorAsState(
+                          targetValue =
+                            if (liveCameraActive) MaterialTheme.colorScheme.tertiaryContainer
+                            else Color.Transparent,
+                          animationSpec = tween(durationMillis = 200),
+                          label = "live_camera_bg",
                         )
+                        val cameraTint by animateColorAsState(
+                          targetValue =
+                            if (liveCameraActive) MaterialTheme.colorScheme.onTertiaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                          animationSpec = tween(durationMillis = 200),
+                          label = "live_camera_tint",
+                        )
+                        IconButton(
+                          enabled = !inProgress && !isResettingSession,
+                          modifier = Modifier.size(38.dp),
+                          onClick = {
+                            when (PackageManager.PERMISSION_GRANTED) {
+                              ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA,
+                              ) -> onLiveCameraToggle()
+                              else ->
+                                liveCameraPermissionLauncher.launch(
+                                  Manifest.permission.CAMERA
+                                )
+                            }
+                          },
+                        ) {
+                          Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(32.dp).clip(CircleShape).background(cameraBg),
+                          ) {
+                            Icon(
+                              Icons.Rounded.Videocam,
+                              contentDescription = "Live camera mode",
+                              tint = cameraTint,
+                              modifier = Modifier.size(21.dp),
+                            )
+                          }
+                        }
                       }
                     }
                   }
@@ -816,6 +965,7 @@ fun MessageInputText(
                     if (!modelInitializing && !modelPreparing) {
                       IconButton(
                         onClick = onStopButtonClicked,
+                        modifier = Modifier.size(44.dp),
                         colors =
                           IconButtonDefaults.iconButtonColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer
@@ -825,6 +975,7 @@ fun MessageInputText(
                           Icons.Rounded.Stop,
                           contentDescription = stringResource(R.string.cd_stop_icon),
                           tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                          modifier = Modifier.size(24.dp),
                         )
                       }
                     }
@@ -837,6 +988,7 @@ fun MessageInputText(
                         (curMessage.isNotEmpty() || pickedAudioClips.isNotEmpty() || pendingDocument != null)
                     IconButton(
                       enabled = canSend,
+                      modifier = Modifier.size(44.dp),
                       onClick = {
                         val baseMessage = curMessage.trim()
                         val doc = pendingDocument
@@ -862,7 +1014,7 @@ fun MessageInputText(
                       Icon(
                         Icons.AutoMirrored.Rounded.Send,
                         contentDescription = stringResource(R.string.cd_send_prompt_icon),
-                        modifier = Modifier.offset(x = 2.dp),
+                        modifier = Modifier.size(24.dp).offset(x = 2.dp),
                         tint =
                           if (canSend) MaterialTheme.colorScheme.onSurface
                           else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
