@@ -244,7 +244,7 @@ fun SettingsDialog(
       shape = RoundedCornerShape(16.dp),
     ) {
       Column(
-        modifier = Modifier.padding(20.dp),
+        modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         // Dialog title and subtitle.
@@ -263,7 +263,7 @@ fun SettingsDialog(
         }
 
         Column(
-          modifier = Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false),
+          modifier = Modifier.verticalScroll(rememberScrollState()).weight(1f),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           val context = LocalContext.current
