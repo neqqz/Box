@@ -258,13 +258,35 @@ open class LlmChatViewModelBase() : ChatViewModel() {
       val start = System.currentTimeMillis()
 
       try {
-        val resultListener: (String, Boolean, String?) -> Unit =
+        val webSearchActive = WebSearchHelper.isEnabled.value && input.isNotBlank()
+        val firstPassBuffer = StringBuilder()
+        var streamingDirect = !webSearchActive
+        var searchTriggered = false
+
+        val enableThinking =
+          allowThinking &&
+            model.getBooleanConfigValue(key = ConfigKeys.ENABLE_THINKING, defaultValue = false)
+        val extraContext = if (enableThinking) mapOf("enable_thinking" to "true") else null
+
+        val cleanUpListener: () -> Unit = {
+          if (!searchTriggered) {
+            setInProgress(false)
+            setPreparing(false)
+          }
+        }
+
+        val errorListener: (String) -> Unit = { message ->
+          Log.e(TAG, "Error occurred while running inference")
+          setInProgress(false)
+          setPreparing(false)
+          onError(message)
+        }
+
+        val streamChunkToUi: (String, Boolean, String?) -> Unit =
           { partialResult, done, partialThinkingResult ->
             if (partialResult.startsWith("<ctrl")) {
               // Do nothing. Ignore control tokens.
             } else {
-              // Remove the last message if it is a "loading" message.
-              // This will only be done once.
               val lastMessage = getLastMessage(model = model)
               val wasLoading = lastMessage?.type == ChatMessageType.LOADING
               if (wasLoading) {
@@ -275,7 +297,6 @@ open class LlmChatViewModelBase() : ChatViewModel() {
               val isThinking = thinkingText != null && thinkingText.isNotEmpty()
               var currentLastMessage = getLastMessage(model = model)
 
-              // If thinking is enabled, add a thinking message.
               if (isThinking) {
                 if (currentLastMessage?.type != ChatMessageType.THINKING) {
                   addMessage(
@@ -318,7 +339,6 @@ open class LlmChatViewModelBase() : ChatViewModel() {
                   currentLastMessage?.type != ChatMessageType.TEXT ||
                     currentLastMessage.side != ChatSide.AGENT
                 ) {
-                  // Add an empty message that will receive streaming results.
                   addMessage(
                     model = model,
                     message =
@@ -333,7 +353,6 @@ open class LlmChatViewModelBase() : ChatViewModel() {
                   )
                 }
 
-                // Incrementally update the streamed partial results.
                 val latencyMs: Long = if (done) System.currentTimeMillis() - start else -1
                 val tokensPerSecond: Float =
                   if (done) {
@@ -380,7 +399,6 @@ open class LlmChatViewModelBase() : ChatViewModel() {
                 setInProgress(false)
                 onDone()
 
-                // Box: Persist assistant response to encrypted DB
                 val assistantMsg = getLastMessageWithTypeAndSide(model, ChatMessageType.TEXT, ChatSide.AGENT)
                 if (assistantMsg is ChatMessageText && assistantMsg.content.isNotEmpty()) {
                   persistAssistantMessage(model, assistantMsg.content, assistantMsg.latencyMs.toLong())
@@ -389,74 +407,111 @@ open class LlmChatViewModelBase() : ChatViewModel() {
             }
           }
 
-        val cleanUpListener: () -> Unit = {
-          setInProgress(false)
-          setPreparing(false)
-        }
+        val firstPassListener: (String, Boolean, String?) -> Unit =
+          { partialResult, done, partialThinkingResult ->
+            if (streamingDirect) {
+              streamChunkToUi(partialResult, done, partialThinkingResult)
+            } else {
+              val isThinking = !partialThinkingResult.isNullOrEmpty()
+              if (isThinking) {
+                streamChunkToUi("", false, partialThinkingResult)
+              }
+              if (partialResult.isNotEmpty() && !partialResult.startsWith("<ctrl")) {
+                firstPassBuffer.append(partialResult)
+              }
+              val buf = firstPassBuffer.toString().trimStart()
+              val tagPrefix = "[WEB_SEARCH:"
+              val maybeTagPrefix = buf.isEmpty() ||
+                (buf.length < tagPrefix.length && tagPrefix.startsWith(buf, ignoreCase = true))
+              val isSearchTag = buf.startsWith(tagPrefix, ignoreCase = true)
 
-        val errorListener: (String) -> Unit = { message ->
-          Log.e(TAG, "Error occurred while running inference")
-          setInProgress(false)
-          setPreparing(false)
-          onError(message)
-        }
-
-        val enableThinking =
-          allowThinking &&
-            model.getBooleanConfigValue(key = ConfigKeys.ENABLE_THINKING, defaultValue = false)
-        val extraContext = if (enableThinking) mapOf("enable_thinking" to "true") else null
+              if (isSearchTag) {
+                if ((buf.contains("]") || done) && !searchTriggered) {
+                  searchTriggered = true
+                  val query = buf.substringAfter(":", "").substringBefore("]").trim()
+                    .ifEmpty { input }
+                  viewModelScope.launch(Dispatchers.Default) {
+                    if (getLastMessage(model)?.type == ChatMessageType.LOADING) {
+                      removeLastMessage(model)
+                    }
+                    updateCollapsableProgressPanelMessage(
+                      model = model,
+                      title = "Searching in Web...",
+                      inProgress = true,
+                      doneIcon = Icons.Rounded.Check,
+                      addItemTitle = "Query",
+                      addItemDescription = query,
+                    )
+                    val outcome = WebSearchHelper.searchWithStatus(query)
+                    if (outcome.error != null) {
+                      updateCollapsableProgressPanelMessage(
+                        model = model,
+                        title = "Web search failed (no internet)",
+                        inProgress = false,
+                        doneIcon = Icons.Rounded.ErrorOutline,
+                        addItemTitle = "Error",
+                        addItemDescription = outcome.error,
+                      )
+                      addLogMessageToLastCollapsableProgressPanel(
+                        model = model,
+                        logMessage = LogMessage(level = LogMessageLevel.Error, message = outcome.error),
+                      )
+                    } else {
+                      val summaryItems = if (outcome.results.isEmpty()) {
+                        listOf(ProgressPanelItem("Results", "No results found"))
+                      } else {
+                        outcome.results.mapIndexed { idx, r ->
+                          ProgressPanelItem(
+                            title = "${idx + 1}. ${r.title}",
+                            description = "${r.snippet}\n${r.url}",
+                          )
+                        }
+                      }
+                      val curPanel = getLastMessageWithType(model, ChatMessageType.COLLAPSABLE_PROGRESS_PANEL)
+                        as? ChatMessageCollapsableProgressPanel
+                      replaceLastMessage(
+                        model = model,
+                        message = ChatMessageCollapsableProgressPanel(
+                          title = "Searched the Web · ${outcome.results.size} results",
+                          inProgress = false,
+                          accelerator = accelerator,
+                          doneIcon = Icons.Rounded.Check,
+                          items = (curPanel?.items ?: listOf(ProgressPanelItem("Query", query))) + summaryItems,
+                        ),
+                        type = ChatMessageType.COLLAPSABLE_PROGRESS_PANEL,
+                      )
+                    }
+                    addMessage(model = model, message = ChatMessageLoading(accelerator = accelerator))
+                    val groundedPrompt = WebSearchHelper.formatPromptWithSearchOutcome(input, outcome)
+                    model.runtimeHelper.runInference(
+                      model = model,
+                      input = groundedPrompt,
+                      images = images,
+                      audioClips = audioClips,
+                      resultListener = streamChunkToUi,
+                      cleanUpListener = {
+                        setInProgress(false)
+                        setPreparing(false)
+                      },
+                      onError = errorListener,
+                      coroutineScope = viewModelScope,
+                      extraContext = extraContext,
+                    )
+                  }
+                }
+              } else if (!maybeTagPrefix || done) {
+                streamingDirect = true
+                streamChunkToUi(firstPassBuffer.toString(), done, null)
+              }
+            }
+          }
 
         val effectiveInput =
-          if (WebSearchHelper.isEnabled.value && WebSearchHelper.needsWebSearch(input)) {
-            updateCollapsableProgressPanelMessage(
-              model = model,
-              title = "Searching in Web...",
-              inProgress = true,
-              doneIcon = Icons.Rounded.Check,
-              addItemTitle = "Query",
-              addItemDescription = input,
-            )
-            val outcome = WebSearchHelper.searchWithStatus(input)
-            if (outcome.error != null) {
-              updateCollapsableProgressPanelMessage(
-                model = model,
-                title = "Web search failed (no internet)",
-                inProgress = false,
-                doneIcon = Icons.Rounded.ErrorOutline,
-                addItemTitle = "Error",
-                addItemDescription = outcome.error,
-              )
-              addLogMessageToLastCollapsableProgressPanel(
-                model = model,
-                logMessage = LogMessage(level = LogMessageLevel.Error, message = outcome.error),
-              )
-            } else {
-              val summaryItems = if (outcome.results.isEmpty()) {
-                listOf(ProgressPanelItem("Results", "No results found"))
-              } else {
-                outcome.results.mapIndexed { idx, r ->
-                  ProgressPanelItem(
-                    title = "${idx + 1}. ${r.title}",
-                    description = "${r.snippet}\n${r.url}",
-                  )
-                }
-              }
-              val curPanel = getLastMessageWithType(model, ChatMessageType.COLLAPSABLE_PROGRESS_PANEL)
-                as? ChatMessageCollapsableProgressPanel
-              replaceLastMessage(
-                model = model,
-                message = ChatMessageCollapsableProgressPanel(
-                  title = "Searched the Web · ${outcome.results.size} results",
-                  inProgress = false,
-                  accelerator = accelerator,
-                  doneIcon = Icons.Rounded.Check,
-                  items = (curPanel?.items ?: listOf(ProgressPanelItem("Query", input))) + summaryItems,
-                ),
-                type = ChatMessageType.COLLAPSABLE_PROGRESS_PANEL,
-              )
-            }
-            addMessage(model = model, message = ChatMessageLoading(accelerator = accelerator))
-            WebSearchHelper.formatPromptWithSearchOutcome(input, outcome)
+          if (webSearchActive) {
+            "[Web Search Enabled]\n" +
+              "If you need live, recent, or external internet information to answer accurately, " +
+              "reply ONLY with: [WEB_SEARCH: your search query]\n" +
+              "Otherwise answer directly.\n\nUser: $input"
           } else {
             input
           }
@@ -466,7 +521,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
           input = effectiveInput,
           images = images,
           audioClips = audioClips,
-          resultListener = resultListener,
+          resultListener = firstPassListener,
           cleanUpListener = cleanUpListener,
           onError = errorListener,
           coroutineScope = viewModelScope,

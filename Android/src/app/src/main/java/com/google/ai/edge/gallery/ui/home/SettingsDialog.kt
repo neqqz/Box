@@ -245,7 +245,7 @@ fun SettingsDialog(
     ) {
       Column(
         modifier = Modifier.padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         // Dialog title and subtitle.
         Column {
@@ -264,7 +264,7 @@ fun SettingsDialog(
 
         Column(
           modifier = Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false),
-          verticalArrangement = Arrangement.spacedBy(16.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           val context = LocalContext.current
           var expandAppearance by remember { mutableStateOf(false) }
@@ -282,7 +282,7 @@ fun SettingsDialog(
             expanded = expandAppearance,
             onToggle = { expandAppearance = !expandAppearance },
           ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               // ---- Color Theme Picker ----
               CustomThemeSection(context)
 
@@ -335,7 +335,7 @@ fun SettingsDialog(
             expanded = expandSecurity,
             onToggle = { expandSecurity = !expandSecurity },
           ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               // ---- Biometric lock toggle ----
               val dbEncEnabled by BiometricEncryptionManager.isEnabledFlow.collectAsState()
               Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
@@ -434,7 +434,7 @@ fun SettingsDialog(
             onToggle = { expandNetwork = !expandNetwork },
           ) {
             val offlineEnabled = com.google.ai.edge.gallery.security.OfflineMode.isEnabled.collectAsState()
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               // ---- Offline mode toggle ----
               Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
                 Text(
@@ -546,7 +546,7 @@ fun SettingsDialog(
             expanded = expandAbout,
             onToggle = { expandAbout = !expandAbout },
           ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
               Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
                 Text(
                   "Third-party libraries",
@@ -1048,7 +1048,7 @@ private fun DownloadsUpdatesSection(context: Context) {
   var wifiOnly by remember { mutableStateOf(prefs.getBoolean("downloads_wifi_only", false)) }
   var autoUpdate by remember { mutableStateOf(prefs.getBoolean("auto_update_check", true)) }
 
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -1121,7 +1121,7 @@ private fun BoxAssistSettingsSection(context: Context) {
     }
   }
 
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
     Text(
       "Spoken camera assistance for blind and low-vision users. Applied next time you open Box Assist.",
       style = MaterialTheme.typography.labelSmall,
@@ -1223,7 +1223,7 @@ private fun BoxAssistSettingsSection(context: Context) {
 private fun GgufSettingsSection(context: Context) {
   val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
 
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
     Text(
       "Engine options for imported GGUF models (llama.cpp). Applied the next time a GGUF model loads. LiteRT models are not affected.",
       style = MaterialTheme.typography.labelSmall,
@@ -1244,7 +1244,6 @@ private fun GgufSettingsSection(context: Context) {
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(modifier = Modifier.height(2.dp))
             DropdownPicker(
               label = setting.label,
               options = options.map { it.first },
