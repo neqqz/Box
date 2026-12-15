@@ -8,7 +8,7 @@ index 702a249..3870562 100644
  
 +        // Adreno (variable 64/128 subgroup size): subgroup-arithmetic/shuffle shaders hang the GPU / give wrong results.
 +        // Use the shared-memory fallbacks; ballot stays (asserted by mul_mat_id).
-+        if (device->vendor_id == VK_VENDOR_ID_QUALCOMM) {
++        if ((device->vendor_id == VK_VENDOR_ID_QUALCOMM && device->driver_id != vk::DriverId::eMesaTurnip)) {
 +            device->subgroup_arithmetic = false;
 +            device->subgroup_shuffle = false;
 +            device->subgroup_clustered = false;

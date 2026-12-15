@@ -26,7 +26,7 @@ index 702a249..36e929b 100644
 -                                      (device->subgroup_size_control && device->subgroup_max_size >= 16);
 +    // Adreno 710 fails to link the subgroup16 q_K matvec shader (NULL pipeline -> SIGSEGV on bind).
 +    // Disable only subgroup16; normal subgroup variants stay enabled to keep GPU fast.
-+    const bool is_adreno = device->vendor_id == VK_VENDOR_ID_QUALCOMM;
++    const bool is_adreno = (device->vendor_id == VK_VENDOR_ID_QUALCOMM && device->driver_id != vk::DriverId::eMesaTurnip);
 +    const bool subgroup_min_size_16 = !is_adreno &&
 +                                      ((!device->subgroup_size_control && device->subgroup_size >= 16) ||
 +                                       (device->subgroup_size_control && device->subgroup_max_size >= 16));

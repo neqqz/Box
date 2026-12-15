@@ -7,7 +7,7 @@ index 702a249..4c3ff79 100644
          case GGML_OP_GATED_DELTA_NET:
              {
 +                // Adreno: the fused GDN shader hangs the GPU (kgsl "gpu timeout", ErrorDeviceLost); llama falls back to unfused ops.
-+                if (device->vendor_id == VK_VENDOR_ID_QUALCOMM) {
++                if ((device->vendor_id == VK_VENDOR_ID_QUALCOMM && device->driver_id != vk::DriverId::eMesaTurnip)) {
 +                    return false;
 +                }
                  const uint32_t S_v = op->src[2]->ne[0];

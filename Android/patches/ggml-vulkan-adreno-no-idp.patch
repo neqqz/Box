@@ -7,7 +7,7 @@ index 702a249..8121ed4 100644
  
          device->integer_dot_product = device->integer_dot_product && shader_integer_dot_product_props.integerDotProduct4x8BitPackedSignedAccelerated;
 +        // Adreno proprietary driver: integer dot product (mul_mmq / dotPacked4x8EXT) produces wrong results.
-+        if (device->vendor_id == VK_VENDOR_ID_QUALCOMM) {
++        if ((device->vendor_id == VK_VENDOR_ID_QUALCOMM && device->driver_id != vk::DriverId::eMesaTurnip)) {
 +            device->integer_dot_product = false;
 +        }
  
