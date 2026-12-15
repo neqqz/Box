@@ -300,6 +300,12 @@ fun ModelPageAppBar(
         model.configValues = curConfigValues
         modelManagerViewModel.updateConfigValuesUpdateTrigger()
 
+        val oldAcc = oldConfigValues[ConfigKeys.ACCELERATOR.label]?.toString()
+        val newAcc = curConfigValues[ConfigKeys.ACCELERATOR.label]?.toString()
+        if (newAcc != null && newAcc != oldAcc) {
+          saveModelAcceleratorDefault(context, model.name, newAcc)
+        }
+
         if (!task.handleModelConfigChangesInTask) {
           // Force to re-initialize the model with the new configs.
           if (needReinitialization) {

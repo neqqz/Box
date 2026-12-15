@@ -148,20 +148,43 @@ fun ConfigDialog(
   initialAccelerators: List<Accelerator> = emptyList(),
   onMetadataUpdated: ((displayName: String, accelerators: List<Accelerator>) -> Unit)? = null,
 ) {
+  val editedAccelerators = remember {
+    initialAccelerators.ifEmpty { listOf(Accelerator.CPU) }.sortedBy { it.ordinal }
+  }
+  val prevActiveAccelerator = remember {
+    initialValues[ConfigKeys.ACCELERATOR.label]?.toString() ?: editedAccelerators.first().label
+  }
   val values: SnapshotStateMap<String, Any> = remember {
-    mutableStateMapOf<String, Any>().apply { putAll(initialValues) }
+    mutableStateMapOf<String, Any>().apply {
+      putAll(initialValues)
+      if (showModelMetadataEditor) {
+        this[ConfigKeys.ACCELERATOR.label] = editedAccelerators.joinToString(",") { it.label }
+      }
+    }
+  }
+  val effectiveConfigs = remember(configs, showModelMetadataEditor, editedAccelerators) {
+    if (!showModelMetadataEditor) {
+      configs
+    } else {
+      configs.map { cfg ->
+        if (cfg is SegmentedButtonConfig && cfg.key == ConfigKeys.ACCELERATOR) {
+          SegmentedButtonConfig(
+            key = ConfigKeys.ACCELERATOR,
+            defaultValue = editedAccelerators.joinToString(",") { it.label },
+            options = listOf(Accelerator.CPU.label, Accelerator.GPU.label, Accelerator.NPU.label),
+            allowMultiple = true,
+          )
+        } else {
+          cfg
+        }
+      }
+    }
   }
   val interactionSource = remember { MutableInteractionSource() }
   var selectedTabIndex by remember { mutableIntStateOf(0) }
   val savedSystemPrompt = remember { curSystemPrompt }
   var systemPrompt by remember { mutableStateOf(curSystemPrompt) }
   var editedDisplayName by remember { mutableStateOf(initialDisplayName) }
-  val editedAccelerators = remember {
-    mutableStateListOf<Accelerator>().apply {
-      if (initialAccelerators.isNotEmpty()) addAll(initialAccelerators)
-      else add(Accelerator.CPU)
-    }
-  }
 
   Dialog(onDismissRequest = onDismissed) {
     val focusManager = LocalFocusManager.current
@@ -236,27 +259,8 @@ fun ConfigDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
               )
-              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Supported accelerators", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  listOf(Accelerator.CPU, Accelerator.GPU, Accelerator.NPU).forEach { acc ->
-                    val selected = editedAccelerators.contains(acc)
-                    FilterChip(
-                      selected = selected,
-                      onClick = {
-                        if (selected && editedAccelerators.size > 1) {
-                          editedAccelerators.remove(acc)
-                        } else if (!selected) {
-                          editedAccelerators.add(acc)
-                        }
-                      },
-                      label = { Text(acc.label) },
-                    )
-                  }
-                }
-              }
             }
-            ConfigEditorsPanel(configs = configs, values = values)
+            ConfigEditorsPanel(configs = effectiveConfigs, values = values)
           }
         } else if (selectedTabIndex == 1) {
           val context = LocalContext.current
@@ -385,8 +389,19 @@ fun ConfigDialog(
                   if (showModelMetadataEditor) {
                     val trimmedName = editedDisplayName.trim()
                     if (trimmedName.isNotEmpty()) outValues["__display_name"] = trimmedName
-                    outValues["__accelerators"] = editedAccelerators.joinToString(",") { it.label }
-                    onMetadataUpdated?.invoke(trimmedName, editedAccelerators.toList())
+                    val parsedAccs =
+                      (outValues[ConfigKeys.ACCELERATOR.label]?.toString() ?: "")
+                        .split(",")
+                        .mapNotNull { label ->
+                          Accelerator.entries.find { it.label.equals(label.trim(), ignoreCase = true) }
+                        }
+                        .sortedBy { it.ordinal }
+                        .ifEmpty { listOf(Accelerator.CPU) }
+                    outValues["__accelerators"] = parsedAccs.joinToString(",") { it.label }
+                    outValues[ConfigKeys.ACCELERATOR.label] =
+                      if (parsedAccs.any { it.label == prevActiveAccelerator }) prevActiveAccelerator
+                      else parsedAccs.first().label
+                    onMetadataUpdated?.invoke(trimmedName, parsedAccs)
                   }
                   saveModelDefaults(dialogContext, modelName, outValues)
                   onOk(outValues, savedSystemPrompt, systemPrompt)
@@ -408,8 +423,19 @@ fun ConfigDialog(
                   if (showModelMetadataEditor) {
                     val trimmedName = editedDisplayName.trim()
                     if (trimmedName.isNotEmpty()) outValues["__display_name"] = trimmedName
-                    outValues["__accelerators"] = editedAccelerators.joinToString(",") { it.label }
-                    onMetadataUpdated?.invoke(trimmedName, editedAccelerators.toList())
+                    val parsedAccs =
+                      (outValues[ConfigKeys.ACCELERATOR.label]?.toString() ?: "")
+                        .split(",")
+                        .mapNotNull { label ->
+                          Accelerator.entries.find { it.label.equals(label.trim(), ignoreCase = true) }
+                        }
+                        .sortedBy { it.ordinal }
+                        .ifEmpty { listOf(Accelerator.CPU) }
+                    outValues["__accelerators"] = parsedAccs.joinToString(",") { it.label }
+                    outValues[ConfigKeys.ACCELERATOR.label] =
+                      if (parsedAccs.any { it.label == prevActiveAccelerator }) prevActiveAccelerator
+                      else parsedAccs.first().label
+                    onMetadataUpdated?.invoke(trimmedName, parsedAccs)
                   }
                   Log.d(TAG, "Values from dialog: $outValues")
                   onOk(outValues, savedSystemPrompt, systemPrompt)
@@ -629,7 +655,13 @@ fun BooleanSwitchRow(config: BooleanSwitchConfig, values: SnapshotStateMap<Strin
       false
     }
   Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-    Text(config.key.label, style = MaterialTheme.typography.titleSmall)
+    val labelText =
+      if (config.key == ConfigKeys.ACCELERATOR && config.allowMultiple) {
+        "Supported accelerators"
+      } else {
+        config.key.label
+      }
+    Text(labelText, style = MaterialTheme.typography.titleSmall)
     Switch(checked = switchValue, onCheckedChange = { values[config.key.label] = it })
   }
 }
@@ -650,7 +682,13 @@ fun SegmentedButtonRow(config: SegmentedButtonConfig, values: SnapshotStateMap<S
   }
 
   Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-    Text(config.key.label, style = MaterialTheme.typography.titleSmall)
+    val labelText =
+      if (config.key == ConfigKeys.ACCELERATOR && config.allowMultiple) {
+        "Supported accelerators"
+      } else {
+        config.key.label
+      }
+    Text(labelText, style = MaterialTheme.typography.titleSmall)
     MultiChoiceSegmentedButtonRow {
       config.options.forEachIndexed { index, label ->
         SegmentedButton(
@@ -867,6 +905,18 @@ fun saveModelDefaults(context: Context, modelName: String, values: Map<String, A
     .edit()
     .putString("model_defaults_$modelName", obj.toString())
     .apply()
+}
+
+fun saveModelAcceleratorDefault(context: Context, modelName: String, acceleratorLabel: String) {
+  val prefs = context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
+  val raw = prefs.getString("model_defaults_$modelName", null)
+  val obj = try {
+    if (raw != null) org.json.JSONObject(raw) else org.json.JSONObject()
+  } catch (_: Exception) {
+    org.json.JSONObject()
+  }
+  obj.put(ConfigKeys.ACCELERATOR.label, acceleratorLabel)
+  prefs.edit().putString("model_defaults_$modelName", obj.toString()).apply()
 }
 
 fun applySavedModelDefaults(context: Context, model: Model) {
