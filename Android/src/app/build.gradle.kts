@@ -104,6 +104,7 @@ android {
   packaging {
     jniLibs {
       useLegacyPackaging = true
+      keepDebugSymbols += "**/libggml-htp-*.so"
     }
   }
 }
