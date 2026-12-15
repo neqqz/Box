@@ -655,13 +655,7 @@ fun BooleanSwitchRow(config: BooleanSwitchConfig, values: SnapshotStateMap<Strin
       false
     }
   Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-    val labelText =
-      if (config.key == ConfigKeys.ACCELERATOR && config.allowMultiple) {
-        "Supported accelerators"
-      } else {
-        config.key.label
-      }
-    Text(labelText, style = MaterialTheme.typography.titleSmall)
+    Text(config.key.label, style = MaterialTheme.typography.titleSmall)
     Switch(checked = switchValue, onCheckedChange = { values[config.key.label] = it })
   }
 }

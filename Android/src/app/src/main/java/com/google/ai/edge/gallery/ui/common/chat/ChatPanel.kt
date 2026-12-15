@@ -202,7 +202,6 @@ fun ChatPanel(
   var pickedAudioClipsCount by remember { mutableIntStateOf(0) }
 
   val context = androidx.compose.ui.platform.LocalContext.current
-  val scope = rememberCoroutineScope()
   var liveCameraActive by remember { mutableStateOf(false) }
   var latestCameraFrame by remember { mutableStateOf<Bitmap?>(null) }
   var voiceInputActive by remember { mutableStateOf(false) }
