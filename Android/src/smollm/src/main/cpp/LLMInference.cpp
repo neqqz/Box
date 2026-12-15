@@ -46,6 +46,10 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     std::vector<ggml_backend_dev_t> selectedDevices;
     for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
         ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        if (dev == nullptr) {
+            LOGe("backend device[%zu] is null (backend failed to initialize)", i);
+            continue;
+        }
         ggml_backend_reg_t reg = ggml_backend_dev_backend_reg(dev);
         const char* regName = reg ? ggml_backend_reg_name(reg) : "";
         const char* devName = ggml_backend_dev_name(dev);
