@@ -102,7 +102,7 @@ fun ModelNameAndStatus(
       maxLines = 1,
       overflow = TextOverflow.MiddleEllipsis,
       style = MaterialTheme.typography.titleMedium,
-      modifier = Modifier.padding(end = 64.dp).basicMarquee(),
+      modifier = Modifier.padding(end = 112.dp).basicMarquee(),
     )
 
     // Status icon + size + download progress details.

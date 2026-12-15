@@ -46,6 +46,11 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,6 +116,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -667,17 +673,17 @@ fun MessageInputText(
                 ) {
                   Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
                   ) {
                     Row(
                       verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(2.dp),
-                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                      horizontalArrangement = Arrangement.spacedBy(4.dp),
+                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
                     ) {
                       // Mic (voice input / dictation).
                       IconButton(
                         enabled = !inProgress && !isResettingSession,
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(36.dp),
                         onClick = {
                           val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(
@@ -706,33 +712,52 @@ fun MessageInputText(
                           Icons.Rounded.Mic,
                           contentDescription = "Voice input toggle",
                           tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(18.dp),
+                          modifier = Modifier.size(20.dp),
                         )
                       }
 
-                      // Web search toggle.
+                      // Web search toggle (Material 3 animated circle).
+                      val webSearchBg by animateColorAsState(
+                        targetValue =
+                          if (webSearchEnabled) MaterialTheme.colorScheme.primary
+                          else Color.Transparent,
+                        animationSpec = tween(durationMillis = 220),
+                        label = "web_search_bg",
+                      )
+                      val webSearchTint by animateColorAsState(
+                        targetValue =
+                          if (webSearchEnabled) MaterialTheme.colorScheme.onPrimary
+                          else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(durationMillis = 220),
+                        label = "web_search_tint",
+                      )
+                      val webSearchScale by animateFloatAsState(
+                        targetValue = if (webSearchEnabled) 1.06f else 1.0f,
+                        animationSpec = spring(
+                          dampingRatio = Spring.DampingRatioMediumBouncy,
+                          stiffness = Spring.StiffnessMediumLow,
+                        ),
+                        label = "web_search_scale",
+                      )
                       IconButton(
                         onClick = { WebSearchHelper.setEnabled(context, !webSearchEnabled) },
                         modifier =
-                          Modifier.size(30.dp)
+                          Modifier.size(36.dp)
+                            .scale(webSearchScale)
                             .clip(CircleShape)
-                            .background(
-                              if (webSearchEnabled) Color(0xFF1A73E8) else Color.Transparent
-                            ),
+                            .background(webSearchBg),
                       ) {
                         Icon(
                           Icons.Rounded.Public,
                           contentDescription = "Web search toggle",
-                          tint =
-                            if (webSearchEnabled) Color.White
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(18.dp),
+                          tint = webSearchTint,
+                          modifier = Modifier.size(20.dp),
                         )
                       }
 
                       // Speaker (voice reply toggle).
                       IconButton(
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(36.dp),
                         onClick = {
                           voiceReplyEnabled = !voiceReplyEnabled
                           context
@@ -749,14 +774,14 @@ fun MessageInputText(
                           tint =
                             if (voiceReplyEnabled) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(18.dp),
+                          modifier = Modifier.size(20.dp),
                         )
                       }
 
                       // Camera.
                       IconButton(
                         enabled = !inProgress && !isResettingSession,
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(36.dp),
                         onClick = {
                           when (PackageManager.PERMISSION_GRANTED) {
                             ContextCompat.checkSelfPermission(
@@ -775,7 +800,7 @@ fun MessageInputText(
                           Icons.Rounded.Videocam,
                           contentDescription = "Camera",
                           tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(18.dp),
+                          modifier = Modifier.size(20.dp),
                         )
                       }
                     }

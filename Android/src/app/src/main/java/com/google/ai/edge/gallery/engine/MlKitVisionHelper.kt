@@ -3,6 +3,7 @@ package com.google.ai.edge.gallery.engine
 import android.graphics.Bitmap
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.ImagePart
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
@@ -25,8 +26,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 object MlKitVisionHelper {
 
   suspend fun checkGeminiNanoStatus(): String {
-    val client = Generation.getClient()
+    var client: GenerativeModel? = null
     return try {
+      client = Generation.getClient()
       when (client.checkStatus()) {
         FeatureStatus.AVAILABLE -> "Available (Gemini Nano ready)"
         FeatureStatus.DOWNLOADABLE -> "Downloadable (requires Wi-Fi & charging)"
@@ -34,17 +36,18 @@ object MlKitVisionHelper {
         else -> "Unavailable on this device (requires AICore / Gemini Nano)"
       }
     } catch (t: Throwable) {
-      "Unavailable: ${t.message ?: t::class.simpleName}"
+      "Unavailable on this device (AICore / Gemini Nano not supported)"
     } finally {
       try {
-        client.close()
+        client?.close()
       } catch (_: Throwable) {}
     }
   }
 
   suspend fun runGeminiNanoPrompt(prompt: String, bitmap: Bitmap? = null): String {
-    val client = Generation.getClient()
+    var client: GenerativeModel? = null
     return try {
+      client = Generation.getClient()
       when (client.checkStatus()) {
         FeatureStatus.AVAILABLE -> {
           val request = if (bitmap != null) {
@@ -61,10 +64,10 @@ object MlKitVisionHelper {
         else -> "Gemini Nano is unavailable on this device (requires AICore support)."
       }
     } catch (t: Throwable) {
-      "Error: ${t.message ?: t::class.simpleName}"
+      "Unavailable: ${t.message ?: t::class.simpleName}"
     } finally {
       try {
-        client.close()
+        client?.close()
       } catch (_: Throwable) {}
     }
   }

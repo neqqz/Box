@@ -197,8 +197,15 @@ fun GalleryNavHost(
           enableAnimation = enableHomeScreenAnimation,
           navigateToTaskScreen = { task ->
             pickedTask = task
-            enableModelListAnimation = true
-            navController.navigate(ROUTE_MODEL_LIST)
+            if ((task.id == BuiltInTaskId.GEMINI_NANO || task.id == BuiltInTaskId.BACKGROUND_REMOVAL) &&
+                task.models.isNotEmpty()) {
+              val model = task.models.first()
+              modelManagerViewModel.selectModel(model = model)
+              navController.navigate("$ROUTE_MODEL/${task.id}/${model.name}")
+            } else {
+              enableModelListAnimation = true
+              navController.navigate(ROUTE_MODEL_LIST)
+            }
             firebaseAnalytics?.logEvent(
               GalleryEvent.CAPABILITY_SELECT.id,
               Bundle().apply { putString("capability_name", task.id) },
