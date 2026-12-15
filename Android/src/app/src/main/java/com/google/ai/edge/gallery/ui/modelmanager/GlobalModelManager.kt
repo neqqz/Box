@@ -94,7 +94,8 @@ import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.proto.ImportedModel
 import com.google.ai.edge.gallery.ui.common.TaskIcon
-import com.google.ai.edge.gallery.ui.common.centerRadialGradientBackground
+import com.google.ai.edge.gallery.ui.common.radialGradientBackground
+import com.google.ai.edge.gallery.ui.common.rememberCenterRadialGradientColors
 import com.google.ai.edge.gallery.ui.common.modelitem.ModelItem
 import com.google.ai.edge.gallery.ui.theme.PressStart2PFontFamily
 import kotlin.text.endsWith
@@ -254,7 +255,8 @@ fun GlobalModelManager(
       }
     },
   ) { innerPadding ->
-    Box(modifier = Modifier.fillMaxSize().centerRadialGradientBackground()) {
+    val bgColors = rememberCenterRadialGradientColors()
+    Box(modifier = Modifier.fillMaxSize().radialGradientBackground(bgColors)) {
       LazyColumn(
         modifier =
           Modifier.fillMaxWidth()

@@ -48,20 +48,24 @@ fun getTaskIconColor(task: Task): Color {
 }
 
 @Composable
-fun Modifier.centerRadialGradientBackground(): Modifier {
+fun rememberCenterRadialGradientColors(): Triple<Color, Color, Color> {
   val centerColor = lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.16f)
   val midColor = lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.06f)
   val edgeColor = MaterialTheme.colorScheme.background
-  return this.drawWithCache {
-    val radius = maxOf(size.width, size.height).coerceAtLeast(1f) * 0.72f
-    val brush = Brush.radialGradient(
-      colors = listOf(centerColor, midColor, edgeColor),
-      center = Offset(size.width / 2f, size.height * 0.45f),
-      radius = radius,
-    )
-    onDrawBehind {
-      drawRect(brush)
-    }
+  return Triple(centerColor, midColor, edgeColor)
+}
+
+fun Modifier.radialGradientBackground(
+  colors: Triple<Color, Color, Color>,
+): Modifier = this.drawWithCache {
+  val radius = maxOf(size.width, size.height).coerceAtLeast(1f) * 0.72f
+  val brush = Brush.radialGradient(
+    colors = listOf(colors.first, colors.second, colors.third),
+    center = Offset(size.width / 2f, size.height * 0.45f),
+    radius = radius,
+  )
+  onDrawBehind {
+    drawRect(brush)
   }
 }
 

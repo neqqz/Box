@@ -68,8 +68,9 @@ import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.MODEL_INFO_ICON_SIZE
-import com.google.ai.edge.gallery.ui.common.centerRadialGradientBackground
 import com.google.ai.edge.gallery.ui.common.lightMaterial3CheckColor
+import com.google.ai.edge.gallery.ui.common.radialGradientBackground
+import com.google.ai.edge.gallery.ui.common.rememberCenterRadialGradientColors
 import com.google.ai.edge.gallery.ui.common.modelitem.StatusIcon
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
@@ -174,7 +175,8 @@ fun ModelPickerChip(
       sheetState = sheetState,
       containerColor = sheetTopColor,
     ) {
-      Box(modifier = Modifier.fillMaxWidth().centerRadialGradientBackground()) {
+      val sheetBgColors = rememberCenterRadialGradientColors()
+      Box(modifier = Modifier.fillMaxWidth().radialGradientBackground(sheetBgColors)) {
         ModelPicker(
           task = task,
           modelManagerViewModel = modelManagerViewModel,

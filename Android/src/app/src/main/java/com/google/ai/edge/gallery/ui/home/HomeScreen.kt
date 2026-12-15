@@ -128,7 +128,8 @@ import com.google.ai.edge.gallery.ui.common.RevealingText
 import com.google.ai.edge.gallery.ui.common.SwipingText
 import com.google.ai.edge.gallery.ui.common.TaskIcon
 import com.google.ai.edge.gallery.ui.common.buildTrackableUrlAnnotatedString
-import com.google.ai.edge.gallery.ui.common.centerRadialGradientBackground
+import com.google.ai.edge.gallery.ui.common.radialGradientBackground
+import com.google.ai.edge.gallery.ui.common.rememberCenterRadialGradientColors
 import com.google.ai.edge.gallery.ui.common.rememberDelayedAnimationProgress
 import com.google.ai.edge.gallery.ui.common.tos.AppTosDialog
 import com.google.ai.edge.gallery.ui.common.tos.TosViewModel
@@ -378,9 +379,10 @@ fun HomeScreen(
           },
         ) { innerPadding ->
           // Outer box for coloring the background edge to edge.
+          val homeBgColors = rememberCenterRadialGradientColors()
           Box(
             contentAlignment = Alignment.TopCenter,
-            modifier = Modifier.fillMaxSize().centerRadialGradientBackground(),
+            modifier = Modifier.fillMaxSize().radialGradientBackground(homeBgColors),
           ) {
             var selectedCategoryIndex by remember { mutableIntStateOf(0) }
             val pagerState = rememberPagerState(pageCount = { sortedCategories.size })

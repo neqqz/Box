@@ -16,7 +16,8 @@
 
 package com.google.ai.edge.gallery.ui.modelmanager
 
-import com.google.ai.edge.gallery.ui.common.centerRadialGradientBackground
+import com.google.ai.edge.gallery.ui.common.radialGradientBackground
+import com.google.ai.edge.gallery.ui.common.rememberCenterRadialGradientColors
 
 // import androidx.compose.ui.tooling.preview.Preview
 // import com.google.ai.edge.gallery.ui.preview.PreviewModelManagerViewModel
@@ -90,7 +91,8 @@ fun ModelManager(
       )
     },
   ) { innerPadding ->
-    Box(modifier = Modifier.fillMaxSize().centerRadialGradientBackground()) {
+    val bgColors = rememberCenterRadialGradientColors()
+    Box(modifier = Modifier.fillMaxSize().radialGradientBackground(bgColors)) {
       ModelList(
         task = task,
         modelManagerViewModel = viewModel,
