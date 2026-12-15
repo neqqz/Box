@@ -705,7 +705,7 @@ private fun NanoVisionToolView(tool: NanoHubTool, context: Context) {
                   val labels = MlKitVisionHelper.labelImage(bmp)
                   if (labels.isEmpty()) "(no labels detected)"
                   else labels.joinToString("\n") {
-                    "${it.label} (${(it.confidence * 100).toInt()}%)"
+                    "${it.label} (${(it.score * 100).toInt()}%)"
                   }
                 }
                 NanoHubTool.DETECT_FACE -> {
