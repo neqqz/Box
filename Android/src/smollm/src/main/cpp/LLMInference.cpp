@@ -6,6 +6,7 @@
 #include <sstream>
 #include <cmath>
 #include <algorithm>
+#include <vector>
 
 #define TAG "[offlineLLM-Cpp]"
 #define LOGi(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -41,10 +42,32 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         ggml_backend_load_all();
     }
 
+    const char* preferBackend = getenv("BOX_PREFER_BACKEND");
+    std::vector<ggml_backend_dev_t> selectedDevices;
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        ggml_backend_reg_t reg = ggml_backend_dev_backend_reg(dev);
+        const char* regName = reg ? ggml_backend_reg_name(reg) : "";
+        const char* devName = ggml_backend_dev_name(dev);
+        LOGi("backend device[%zu]: reg=%s name=%s", i, regName ? regName : "", devName ? devName : "");
+        if (preferBackend != nullptr && preferBackend[0] != '\0' && regName != nullptr &&
+            strcmp(regName, preferBackend) == 0) {
+            selectedDevices.push_back(dev);
+        }
+    }
+
     llama_model_params model_params = llama_model_default_params();
     model_params.use_mmap = useMmap;
     model_params.use_mlock = useMlock;
     model_params.n_gpu_layers = nGpuLayers;
+    if (preferBackend != nullptr && strcmp(preferBackend, "HTP") == 0 && selectedDevices.empty()) {
+        LOGe("Hexagon NPU (HTP) requested, but no HTP backend device was initialized");
+        throw std::runtime_error("Hexagon NPU (HTP) device unavailable on this device");
+    }
+    if (!selectedDevices.empty()) {
+        selectedDevices.push_back(nullptr);
+        model_params.devices = selectedDevices.data();
+    }
     _model = llama_model_load_from_file(model_path, model_params);
     if (!_model) {
         LOGe("failed to load model from %s", model_path);
