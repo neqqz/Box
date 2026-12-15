@@ -125,10 +125,14 @@ enum class PromptTemplateType(
           )
       ),
     genFullPrompt = { userInput, inputEditorValues ->
-      val tone = inputEditorValues[InputEditorLabel.TONE.label] as String
+      val tone = (inputEditorValues[InputEditorLabel.TONE.label] as? String)
+        ?: RewriteToneType.FORMAL.label
       buildAnnotatedString {
         withStyle(GEMINI_GRADIENT_STYLE) {
-          append("Rewrite the following text using a ${tone.lowercase()} tone: ")
+          append(
+            "Rewrite the following text in a ${tone.lowercase()} tone. " +
+              "Keep the same language as the original text and output only the rewritten text.\n\nText:\n"
+          )
         }
         append(userInput)
       }
@@ -156,10 +160,14 @@ enum class PromptTemplateType(
           )
       ),
     genFullPrompt = { userInput, inputEditorValues ->
-      val style = inputEditorValues[InputEditorLabel.STYLE.label] as String
+      val style = (inputEditorValues[InputEditorLabel.STYLE.label] as? String)
+        ?: SummarizationType.KEY_BULLET_POINT.label
       buildAnnotatedString {
         withStyle(GEMINI_GRADIENT_STYLE) {
-          append("Please summarize the following in ${style.lowercase()}: ")
+          append(
+            "Summarize the following text in ${style.lowercase()}. " +
+              "Keep the same language as the original text and output only the summary.\n\nText:\n"
+          )
         }
         append(userInput)
       }
@@ -184,9 +192,12 @@ enum class PromptTemplateType(
           )
       ),
     genFullPrompt = { userInput, inputEditorValues ->
-      val language = inputEditorValues[InputEditorLabel.LANGUAGE.label] as String
+      val language = (inputEditorValues[InputEditorLabel.LANGUAGE.label] as? String)
+        ?: LanguageType.JAVASCRIPT.label
       buildAnnotatedString {
-        withStyle(GEMINI_GRADIENT_STYLE) { append("Write a $language code snippet to ") }
+        withStyle(GEMINI_GRADIENT_STYLE) {
+          append("Write a clean $language code snippet for the following task.\n\nTask:\n")
+        }
         append(userInput)
       }
     },
