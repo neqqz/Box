@@ -1,42 +1,76 @@
 package com.google.ai.edge.gallery.ui.imagetools
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Hd
 import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,9 +80,9 @@ import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Category
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
-import com.google.ai.edge.gallery.engine.MlKitVisionHelper
 import com.google.ai.edge.gallery.engine.TfliteImageHelper
 import com.google.ai.edge.gallery.engine.TfliteImageToImageHelper
+import com.google.ai.edge.gallery.ui.nanohub.NanoHubScreen
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -57,6 +91,29 @@ import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+private fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: String = "box"): Boolean {
+  return try {
+    val fileName = "${prefix}_${System.currentTimeMillis()}.png"
+    val values = ContentValues().apply {
+      put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+      put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+      put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Box")
+      put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    resolver.openOutputStream(uri)?.use { out ->
+      bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+    }
+    values.clear()
+    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+    resolver.update(uri, values, null, null)
+    true
+  } catch (_: Exception) {
+    false
+  }
+}
 
 @Composable
 fun ImageProcessingScreen(
@@ -67,6 +124,7 @@ fun ImageProcessingScreen(
   val scope = rememberCoroutineScope()
   var inputBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var outputBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var showOriginal by remember { mutableStateOf(false) }
   var resultText by remember { mutableStateOf("") }
   var isProcessing by remember { mutableStateOf(false) }
 
@@ -77,6 +135,18 @@ fun ImageProcessingScreen(
       val src = ImageDecoder.createSource(context.contentResolver, uri)
       inputBitmap = ImageDecoder.decodeBitmap(src).copy(Bitmap.Config.ARGB_8888, false)
       outputBitmap = null
+      showOriginal = false
+      resultText = ""
+    }
+  }
+
+  val cameraLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.TakePicturePreview()
+  ) { bmp ->
+    if (bmp != null) {
+      inputBitmap = bmp.copy(Bitmap.Config.ARGB_8888, false)
+      outputBitmap = null
+      showOriginal = false
       resultText = ""
     }
   }
@@ -88,9 +158,19 @@ fun ImageProcessingScreen(
       .verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
       OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
-        Text("Pick Image")
+        Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Gallery")
+      }
+      OutlinedButton(onClick = { cameraLauncher.launch(null) }, enabled = !isProcessing) {
+        Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Camera")
       }
       Button(
         onClick = {
@@ -100,6 +180,7 @@ fun ImageProcessingScreen(
             try {
               val (outBmp, text) = onProcess(context, bmp)
               outputBitmap = outBmp
+              showOriginal = false
               resultText = text
             } catch (e: Exception) {
               resultText = "Error: ${e.message}"
@@ -119,29 +200,292 @@ fun ImageProcessingScreen(
     }
 
     if (resultText.isNotEmpty()) {
-      Card(modifier = Modifier.fillMaxWidth()) {
+      Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(14.dp),
+      ) {
         Text(
           text = resultText,
-          modifier = Modifier.padding(12.dp),
+          modifier = Modifier.padding(14.dp),
           style = MaterialTheme.typography.bodyMedium,
         )
       }
     }
 
-    outputBitmap?.let { bmp ->
-      Text("Result", fontWeight = FontWeight.SemiBold)
+    val outBmp = outputBitmap
+    val inBmp = inputBitmap
+    if (outBmp != null && inBmp != null) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FilterChip(
+            selected = !showOriginal,
+            onClick = { showOriginal = false },
+            label = { Text("Result") },
+          )
+          FilterChip(
+            selected = showOriginal,
+            onClick = { showOriginal = true },
+            label = { Text("Original") },
+          )
+        }
+        OutlinedButton(
+          onClick = {
+            val saved = saveBitmapToGallery(context, outBmp, "box_edit")
+            Toast.makeText(
+              context,
+              if (saved) "Saved to Pictures/Box" else "Save failed",
+              Toast.LENGTH_SHORT,
+            ).show()
+          }
+        ) {
+          Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Save")
+        }
+      }
+      val displayBmp = if (showOriginal) inBmp else outBmp
       Image(
-        bitmap = bmp.asImageBitmap(),
-        contentDescription = "Output image",
-        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+        bitmap = displayBmp.asImageBitmap(),
+        contentDescription = if (showOriginal) "Original image" else "Result image",
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = 380.dp)
+          .clip(RoundedCornerShape(14.dp))
+          .background(MaterialTheme.colorScheme.surfaceContainer),
+        contentScale = ContentScale.Fit,
       )
-    } ?: inputBitmap?.let { bmp ->
-      Text("Input", fontWeight = FontWeight.SemiBold)
+    } else if (inBmp != null) {
+      Text("Input (${inBmp.width}×${inBmp.height})", fontWeight = FontWeight.SemiBold)
       Image(
-        bitmap = bmp.asImageBitmap(),
+        bitmap = inBmp.asImageBitmap(),
         contentDescription = "Input image",
-        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = 380.dp)
+          .clip(RoundedCornerShape(14.dp))
+          .background(MaterialTheme.colorScheme.surfaceContainer),
+        contentScale = ContentScale.Fit,
       )
+    }
+  }
+}
+
+@Composable
+private fun MiganInpaintScreen() {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var inputBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var outputBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var brushSize by remember { mutableFloatStateOf(40f) }
+  var isProcessing by remember { mutableStateOf(false) }
+  var statusText by remember { mutableStateOf("") }
+  val strokes = remember { mutableStateListOf<Pair<List<Offset>, Float>>() }
+  var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+  var canvasWidthPx by remember { mutableIntStateOf(1) }
+  var canvasHeightPx by remember { mutableIntStateOf(1) }
+
+  val picker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.GetContent()
+  ) { uri ->
+    if (uri != null) {
+      val src = ImageDecoder.createSource(context.contentResolver, uri)
+      inputBitmap = ImageDecoder.decodeBitmap(src).copy(Bitmap.Config.ARGB_8888, false)
+      outputBitmap = null
+      strokes.clear()
+      statusText = ""
+    }
+  }
+
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .padding(16.dp)
+      .verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
+        Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Pick Image")
+      }
+      OutlinedButton(
+        onClick = {
+          strokes.clear()
+          outputBitmap = null
+        },
+        enabled = strokes.isNotEmpty() && !isProcessing,
+      ) {
+        Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Clear Mask")
+      }
+      Button(
+        onClick = {
+          val bmp = inputBitmap ?: return@Button
+          if (strokes.isEmpty()) {
+            Toast.makeText(context, "Draw over the object to erase first", Toast.LENGTH_SHORT).show()
+            return@Button
+          }
+          scope.launch {
+            isProcessing = true
+            try {
+              val mask = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+              val canvas = Canvas(mask)
+              val sx = bmp.width.toFloat() / canvasWidthPx.coerceAtLeast(1)
+              val sy = bmp.height.toFloat() / canvasHeightPx.coerceAtLeast(1)
+              val scale = maxOf(sx, sy)
+              val paint = Paint().apply {
+                color = android.graphics.Color.WHITE
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                isAntiAlias = true
+              }
+              strokes.forEach { (pts, width) ->
+                paint.strokeWidth = width * scale
+                if (pts.size == 1) {
+                  canvas.drawPoint(pts[0].x * sx, pts[0].y * sy, paint)
+                } else {
+                  for (i in 0 until pts.size - 1) {
+                    canvas.drawLine(
+                      pts[i].x * sx,
+                      pts[i].y * sy,
+                      pts[i + 1].x * sx,
+                      pts[i + 1].y * sy,
+                      paint,
+                    )
+                  }
+                }
+              }
+              val out = TfliteImageToImageHelper.inpaintMigan(context, bmp, mask)
+              outputBitmap = out
+              statusText = "Erased selected region (${out.width}×${out.height})."
+            } catch (e: Exception) {
+              statusText = "Error: ${e.message}"
+            } finally {
+              isProcessing = false
+            }
+          }
+        },
+        enabled = inputBitmap != null && strokes.isNotEmpty() && !isProcessing,
+      ) {
+        Text("Erase")
+      }
+    }
+
+    if (inputBitmap != null) {
+      Column {
+        Text("Brush size: ${brushSize.toInt()} px", style = MaterialTheme.typography.labelMedium)
+        Slider(
+          value = brushSize,
+          onValueChange = { brushSize = it },
+          valueRange = 12f..96f,
+        )
+      }
+    }
+
+    if (isProcessing) {
+      CircularProgressIndicator()
+    }
+
+    if (statusText.isNotEmpty()) {
+      Text(statusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    val outBmp = outputBitmap
+    val inBmp = inputBitmap
+    if (outBmp != null) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text("Result", fontWeight = FontWeight.SemiBold)
+        OutlinedButton(
+          onClick = {
+            val saved = saveBitmapToGallery(context, outBmp, "box_inpaint")
+            Toast.makeText(
+              context,
+              if (saved) "Saved to Pictures/Box" else "Save failed",
+              Toast.LENGTH_SHORT,
+            ).show()
+          }
+        ) {
+          Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Save")
+        }
+      }
+      Image(
+        bitmap = outBmp.asImageBitmap(),
+        contentDescription = "Inpainted image",
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = 380.dp)
+          .clip(RoundedCornerShape(14.dp)),
+        contentScale = ContentScale.Fit,
+      )
+    } else if (inBmp != null) {
+      Text("Draw over the area you want to erase", style = MaterialTheme.typography.bodySmall)
+      BoxWithConstraints(
+        modifier = Modifier
+          .fillMaxWidth()
+          .aspectRatio(inBmp.width.toFloat() / inBmp.height.coerceAtLeast(1).toFloat())
+          .clip(RoundedCornerShape(14.dp))
+      ) {
+        canvasWidthPx = constraints.maxWidth
+        canvasHeightPx = constraints.maxHeight
+        Image(
+          bitmap = inBmp.asImageBitmap(),
+          contentDescription = "Source image",
+          modifier = Modifier.fillMaxSize(),
+          contentScale = ContentScale.FillBounds,
+        )
+        Canvas(
+          modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(brushSize) {
+              detectDragGestures(
+                onDragStart = { offset -> currentStroke = listOf(offset) },
+                onDrag = { change, _ ->
+                  change.consume()
+                  currentStroke = currentStroke + change.position
+                },
+                onDragEnd = {
+                  if (currentStroke.isNotEmpty()) {
+                    strokes.add(currentStroke to brushSize)
+                    currentStroke = emptyList()
+                  }
+                },
+                onDragCancel = { currentStroke = emptyList() },
+              )
+            }
+        ) {
+          val drawStroke: (List<Offset>, Float) -> Unit = { pts, width ->
+            if (pts.size == 1) {
+              drawCircle(Color(0x88FF3B30), radius = width / 2f, center = pts[0])
+            } else {
+              for (i in 0 until pts.size - 1) {
+                drawLine(
+                  color = Color(0x88FF3B30),
+                  start = pts[i],
+                  end = pts[i + 1],
+                  strokeWidth = width,
+                  cap = StrokeCap.Round,
+                )
+              }
+            }
+          }
+          strokes.forEach { (pts, width) -> drawStroke(pts, width) }
+          if (currentStroke.isNotEmpty()) drawStroke(currentStroke, brushSize)
+        }
+      }
     }
   }
 }
@@ -320,32 +664,20 @@ class MiganTask @Inject constructor() : CustomTask {
 
   @Composable
   override fun MainScreen(data: Any) {
-    ImageProcessingScreen("Inpaint Center Region") { ctx, bmp ->
-      val mask = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
-      val cx = bmp.width / 2
-      val cy = bmp.height / 2
-      val r = minOf(bmp.width, bmp.height) / 6
-      for (y in (cy - r).coerceAtLeast(0) until (cy + r).coerceAtMost(bmp.height)) {
-        for (x in (cx - r).coerceAtLeast(0) until (cx + r).coerceAtMost(bmp.width)) {
-          mask.setPixel(x, y, android.graphics.Color.WHITE)
-        }
-      }
-      val out = TfliteImageToImageHelper.inpaintMigan(ctx, bmp, mask)
-      out to "Inpainted (${out.width}×${out.height})."
-    }
+    MiganInpaintScreen()
   }
 }
 
 class MlKitVisionTask @Inject constructor() : CustomTask {
   override val task: Task = Task(
     id = BuiltInTaskId.GEMINI_NANO,
-    label = "Nano & ML Kit Vision",
+    label = "Nano",
     category = Category.LLM,
     icon = Icons.Outlined.CenterFocusStrong,
-    description = "On-device Gemini Nano image description plus ML Kit OCR, barcodes, labels, faces, and pose detection.",
-    shortDescription = "Gemini Nano & ML Kit Vision",
+    description = "On-device AI powered by ML Kit & Gemini Nano (Summarize, Proofread, Rewrite, Describe, Prompt, Chat, Speech, OCR, Barcode, Labels, Faces, Pose, Face Mesh).",
+    shortDescription = "ML Kit · NPU-accelerated on-device AI",
     models = mutableListOf(
-      bundledModel("Nano & ML Kit Vision (Bundled)", "Gemini Nano + ML Kit OCR, Barcodes, Labels, Faces, Pose.", "mlkit", "mlkit", 0L)
+      bundledModel("Nano & ML Kit (Bundled)", "Gemini Nano GenAI + ML Kit Vision tools.", "mlkit", "mlkit", 0L)
     ),
   )
 
@@ -358,39 +690,7 @@ class MlKitVisionTask @Inject constructor() : CustomTask {
 
   @Composable
   override fun MainScreen(data: Any) {
-    ImageProcessingScreen("Analyze with Nano & ML Kit") { _, bmp ->
-      val nano = MlKitVisionHelper.describeWithGeminiNano(bmp)
-      val text = MlKitVisionHelper.recognizeText(bmp)
-      val barcodes = MlKitVisionHelper.scanBarcodes(bmp)
-      val labels = MlKitVisionHelper.labelImage(bmp)
-      val faces = MlKitVisionHelper.detectFaces(bmp)
-      val poseLandmarks = MlKitVisionHelper.detectPoseLandmarksCount(bmp)
-      val summary = buildString {
-        appendLine("=== Gemini Nano ===")
-        appendLine(nano)
-        if (labels.isNotEmpty()) {
-          appendLine("\n=== Labels ===")
-          labels.forEach { appendLine("• ${it.label} (${"%.0f".format(it.score * 100)}%)") }
-        }
-        if (faces.isNotEmpty()) {
-          appendLine("\n=== Faces (${faces.size}) ===")
-          faces.forEach { appendLine("• $it") }
-        }
-        if (poseLandmarks > 0) {
-          appendLine("\n=== Pose ===")
-          appendLine("• Detected $poseLandmarks body landmarks")
-        }
-        if (barcodes.isNotEmpty()) {
-          appendLine("\n=== Barcodes ===")
-          barcodes.forEach { appendLine("• $it") }
-        }
-        if (text.isNotBlank()) {
-          appendLine("\n=== OCR Text ===")
-          appendLine(text)
-        }
-      }
-      null to summary.trim()
-    }
+    NanoHubScreen()
   }
 }
 

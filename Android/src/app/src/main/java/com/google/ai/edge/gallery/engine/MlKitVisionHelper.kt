@@ -10,6 +10,8 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.facemesh.FaceMeshDetection
+import com.google.mlkit.vision.facemesh.FaceMeshDetectorOptions
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.pose.PoseDetection
@@ -22,22 +24,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 
 object MlKitVisionHelper {
 
-  suspend fun describeWithGeminiNano(bitmap: Bitmap): String {
+  suspend fun checkGeminiNanoStatus(): String {
     val client = Generation.getClient()
     return try {
       when (client.checkStatus()) {
-        FeatureStatus.AVAILABLE -> {
-          val request = generateContentRequest(
-            ImagePart(bitmap),
-            TextPart("Describe this image concisely."),
-          ) {}
-          val response = client.generateContent(request)
-          response.candidates.firstOrNull()?.text?.trim()?.ifEmpty { "(empty response)" }
-            ?: "(no response)"
-        }
-        FeatureStatus.DOWNLOADABLE,
-        FeatureStatus.DOWNLOADING -> "Model is downloadable / downloading on this device."
-        else -> "Unavailable on this device (requires AICore / Gemini Nano support)."
+        FeatureStatus.AVAILABLE -> "Available (Gemini Nano ready)"
+        FeatureStatus.DOWNLOADABLE -> "Downloadable (requires Wi-Fi & charging)"
+        FeatureStatus.DOWNLOADING -> "Downloading via AICore…"
+        else -> "Unavailable on this device (requires AICore / Gemini Nano)"
       }
     } catch (t: Throwable) {
       "Unavailable: ${t.message ?: t::class.simpleName}"
@@ -47,6 +41,36 @@ object MlKitVisionHelper {
       } catch (_: Throwable) {}
     }
   }
+
+  suspend fun runGeminiNanoPrompt(prompt: String, bitmap: Bitmap? = null): String {
+    val client = Generation.getClient()
+    return try {
+      when (client.checkStatus()) {
+        FeatureStatus.AVAILABLE -> {
+          val request = if (bitmap != null) {
+            generateContentRequest(ImagePart(bitmap), TextPart(prompt)) {}
+          } else {
+            generateContentRequest(TextPart(prompt)) {}
+          }
+          val response = client.generateContent(request)
+          response.candidates.firstOrNull()?.text?.trim()?.ifEmpty { "(empty response)" }
+            ?: "(no response)"
+        }
+        FeatureStatus.DOWNLOADABLE -> "Gemini Nano model is downloadable via AICore (Wi-Fi + charging required)."
+        FeatureStatus.DOWNLOADING -> "AICore is currently downloading Gemini Nano…"
+        else -> "Gemini Nano is unavailable on this device (requires AICore support)."
+      }
+    } catch (t: Throwable) {
+      "Error: ${t.message ?: t::class.simpleName}"
+    } finally {
+      try {
+        client.close()
+      } catch (_: Throwable) {}
+    }
+  }
+
+  suspend fun describeWithGeminiNano(bitmap: Bitmap): String =
+    runGeminiNanoPrompt("Describe this image concisely.", bitmap)
 
   suspend fun detectFaces(bitmap: Bitmap): List<String> {
     val options = FaceDetectorOptions.Builder()
@@ -85,6 +109,28 @@ object MlKitVisionHelper {
       suspendCancellableCoroutine { cont ->
         detector.process(image)
           .addOnSuccessListener { pose -> cont.resume(pose.allPoseLandmarks.size) }
+          .addOnFailureListener { cont.resumeWithException(it) }
+      }
+    } finally {
+      detector.close()
+    }
+  }
+
+  suspend fun detectFaceMeshCount(bitmap: Bitmap): List<String> {
+    val options = FaceMeshDetectorOptions.Builder()
+      .setUseCase(FaceMeshDetectorOptions.FACE_MESH)
+      .build()
+    val detector = FaceMeshDetection.getClient(options)
+    val image = InputImage.fromBitmap(bitmap, 0)
+    return try {
+      suspendCancellableCoroutine { cont ->
+        detector.process(image)
+          .addOnSuccessListener { meshes ->
+            val results = meshes.mapIndexed { idx, mesh ->
+              "Face #${idx + 1}: ${mesh.allPoints.size} mesh points, ${mesh.allTriangles.size} triangles"
+            }
+            cont.resume(results)
+          }
           .addOnFailureListener { cont.resumeWithException(it) }
       }
     } finally {
