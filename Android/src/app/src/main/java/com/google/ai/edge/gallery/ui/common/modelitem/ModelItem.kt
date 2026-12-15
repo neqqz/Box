@@ -62,6 +62,7 @@ import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.common.ConfigDialog
 import com.google.ai.edge.gallery.ui.common.MarkdownText
+import com.google.ai.edge.gallery.ui.common.applyModelAccelerators
 import com.google.ai.edge.gallery.ui.common.loadModelSystemPrompt
 import com.google.ai.edge.gallery.ui.common.saveModelDefaults
 import com.google.ai.edge.gallery.ui.common.saveModelSystemPrompt
@@ -225,12 +226,21 @@ fun ModelItem(
 
   if (showEditDefaultsDialog) {
     ConfigDialog(
-      title = model.name,
+      title = model.displayName.ifEmpty { model.name },
       configs = model.configs,
       initialValues = model.configValues,
       modelName = model.name,
       showSystemPromptEditorTab = model.isLlm,
       curSystemPrompt = loadModelSystemPrompt(context, model.name),
+      showModelMetadataEditor = true,
+      initialDisplayName = model.displayName.ifEmpty { model.name },
+      initialAccelerators = model.accelerators,
+      onMetadataUpdated = { newDisplayName, newAccelerators ->
+        if (newDisplayName.isNotEmpty()) {
+          model.displayName = newDisplayName
+        }
+        applyModelAccelerators(model, newAccelerators)
+      },
       onDismissed = { showEditDefaultsDialog = false },
       onOk = { curConfigValues, _, newSystemPrompt ->
         showEditDefaultsDialog = false

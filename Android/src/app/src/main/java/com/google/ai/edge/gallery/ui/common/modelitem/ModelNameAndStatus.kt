@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.ui.common.modelitem
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,7 +102,7 @@ fun ModelNameAndStatus(
       maxLines = 1,
       overflow = TextOverflow.MiddleEllipsis,
       style = MaterialTheme.typography.titleMedium,
-      modifier = Modifier.padding(end = 64.dp),
+      modifier = Modifier.padding(end = 64.dp).basicMarquee(),
     )
 
     // Status icon + size + download progress details.

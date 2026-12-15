@@ -74,6 +74,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,6 +100,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.data.Accelerator
 import com.google.ai.edge.gallery.data.BooleanSwitchConfig
 import com.google.ai.edge.gallery.data.BottomSheetSelectorConfig
 import com.google.ai.edge.gallery.data.BottomSheetSelectorItem
@@ -141,6 +143,10 @@ fun ConfigDialog(
   defaultSystemPrompt: String = "",
   curSystemPrompt: String = "",
   modelName: String? = null,
+  showModelMetadataEditor: Boolean = false,
+  initialDisplayName: String = "",
+  initialAccelerators: List<Accelerator> = emptyList(),
+  onMetadataUpdated: ((displayName: String, accelerators: List<Accelerator>) -> Unit)? = null,
 ) {
   val values: SnapshotStateMap<String, Any> = remember {
     mutableStateMapOf<String, Any>().apply { putAll(initialValues) }
@@ -149,6 +155,13 @@ fun ConfigDialog(
   var selectedTabIndex by remember { mutableIntStateOf(0) }
   val savedSystemPrompt = remember { curSystemPrompt }
   var systemPrompt by remember { mutableStateOf(curSystemPrompt) }
+  var editedDisplayName by remember { mutableStateOf(initialDisplayName) }
+  val editedAccelerators = remember {
+    mutableStateListOf<Accelerator>().apply {
+      if (initialAccelerators.isNotEmpty()) addAll(initialAccelerators)
+      else add(Accelerator.CPU)
+    }
+  }
 
   Dialog(onDismissRequest = onDismissed) {
     val focusManager = LocalFocusManager.current
@@ -215,6 +228,34 @@ fun ConfigDialog(
             modifier = Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(16.dp),
           ) {
+            if (showModelMetadataEditor) {
+              OutlinedTextField(
+                value = editedDisplayName,
+                onValueChange = { editedDisplayName = it },
+                label = { Text("Model name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+              )
+              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Supported accelerators", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  listOf(Accelerator.CPU, Accelerator.GPU, Accelerator.NPU).forEach { acc ->
+                    val selected = editedAccelerators.contains(acc)
+                    FilterChip(
+                      selected = selected,
+                      onClick = {
+                        if (selected && editedAccelerators.size > 1) {
+                          editedAccelerators.remove(acc)
+                        } else if (!selected) {
+                          editedAccelerators.add(acc)
+                        }
+                      },
+                      label = { Text(acc.label) },
+                    )
+                  }
+                }
+              }
+            }
             ConfigEditorsPanel(configs = configs, values = values)
           }
         } else if (selectedTabIndex == 1) {
@@ -340,8 +381,15 @@ fun ConfigDialog(
             if (modelName != null) {
               TextButton(
                 onClick = {
-                  saveModelDefaults(dialogContext, modelName, values.toMap())
-                  onOk(values.toMap(), savedSystemPrompt, systemPrompt)
+                  val outValues = values.toMutableMap()
+                  if (showModelMetadataEditor) {
+                    val trimmedName = editedDisplayName.trim()
+                    if (trimmedName.isNotEmpty()) outValues["__display_name"] = trimmedName
+                    outValues["__accelerators"] = editedAccelerators.joinToString(",") { it.label }
+                    onMetadataUpdated?.invoke(trimmedName, editedAccelerators.toList())
+                  }
+                  saveModelDefaults(dialogContext, modelName, outValues)
+                  onOk(outValues, savedSystemPrompt, systemPrompt)
                 }
               ) {
                 Text("Save default")
@@ -356,8 +404,15 @@ fun ConfigDialog(
               // Ok button
               Button(
                 onClick = {
-                  Log.d(TAG, "Values from dialog: $values")
-                  onOk(values.toMap(), savedSystemPrompt, systemPrompt)
+                  val outValues = values.toMutableMap()
+                  if (showModelMetadataEditor) {
+                    val trimmedName = editedDisplayName.trim()
+                    if (trimmedName.isNotEmpty()) outValues["__display_name"] = trimmedName
+                    outValues["__accelerators"] = editedAccelerators.joinToString(",") { it.label }
+                    onMetadataUpdated?.invoke(trimmedName, editedAccelerators.toList())
+                  }
+                  Log.d(TAG, "Values from dialog: $outValues")
+                  onOk(outValues, savedSystemPrompt, systemPrompt)
                 }
               ) {
                 Text(okBtnLabel)
@@ -819,6 +874,17 @@ fun applySavedModelDefaults(context: Context, model: Model) {
     .getString("model_defaults_${model.name}", null) ?: return
   try {
     val obj = org.json.JSONObject(raw)
+    obj.optString("__display_name", "").takeIf { it.isNotEmpty() }?.let {
+      model.displayName = it
+    }
+    obj.optString("__accelerators", "").takeIf { it.isNotEmpty() }?.let { rawAcc ->
+      val parsed = rawAcc.split(",").mapNotNull { label ->
+        Accelerator.entries.find { it.label.equals(label.trim(), ignoreCase = true) }
+      }
+      if (parsed.isNotEmpty()) {
+        applyModelAccelerators(model, parsed)
+      }
+    }
     val updated = model.configValues.toMutableMap()
     for (config in model.configs) {
       val key = config.key.label
@@ -847,4 +913,30 @@ fun saveModelSystemPrompt(context: Context, modelName: String, systemPrompt: Str
 fun loadModelSystemPrompt(context: Context, modelName: String): String {
   return context.getSharedPreferences("box_settings", Context.MODE_PRIVATE)
     .getString("model_system_prompt_$modelName", "") ?: ""
+}
+
+fun applyModelAccelerators(model: Model, newAccelerators: List<Accelerator>) {
+  if (newAccelerators.isEmpty()) return
+  model.accelerators = newAccelerators
+  val labels = newAccelerators.map { it.label }
+  model.configs = model.configs.map { cfg ->
+    if (cfg is SegmentedButtonConfig && cfg.key == ConfigKeys.ACCELERATOR) {
+      val current = model.configValues[cfg.key.label]?.toString()
+      val defaultOpt = if (current != null && labels.contains(current)) current else labels.first()
+      SegmentedButtonConfig(
+        key = cfg.key,
+        defaultValue = defaultOpt,
+        options = labels,
+        allowMultiple = cfg.allowMultiple,
+      )
+    } else {
+      cfg
+    }
+  }
+  val curAcc = model.configValues[ConfigKeys.ACCELERATOR.label]?.toString()
+  if (curAcc == null || !labels.contains(curAcc)) {
+    val updated = model.configValues.toMutableMap()
+    updated[ConfigKeys.ACCELERATOR.label] = labels.first()
+    model.configValues = updated
+  }
 }

@@ -19,6 +19,9 @@ package com.google.ai.edge.gallery.ui.llmchat
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.lifecycle.viewModelScope
 import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.Model
@@ -32,6 +35,7 @@ import com.google.ai.edge.gallery.runtime.runtimeHelper
 import com.google.ai.edge.gallery.security.OfflineMode
 import com.google.ai.edge.gallery.security.SecurityUtils
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip
+import com.google.ai.edge.gallery.ui.common.chat.ChatMessageCollapsableProgressPanel
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageError
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageLoading
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
@@ -40,6 +44,9 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatMessageType
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageWarning
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.ChatViewModel
+import com.google.ai.edge.gallery.ui.common.chat.LogMessage
+import com.google.ai.edge.gallery.ui.common.chat.LogMessageLevel
+import com.google.ai.edge.gallery.ui.common.chat.ProgressPanelItem
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ExperimentalApi
@@ -400,9 +407,56 @@ open class LlmChatViewModelBase() : ChatViewModel() {
         val extraContext = if (enableThinking) mapOf("enable_thinking" to "true") else null
 
         val effectiveInput =
-          if (WebSearchHelper.isEnabled.value && input.isNotBlank() && !OfflineMode.isEnabled.value) {
-            val results = runCatching { WebSearchHelper.search(input) }.getOrDefault(emptyList())
-            WebSearchHelper.formatPromptWithSearchResults(input, results)
+          if (WebSearchHelper.isEnabled.value && input.isNotBlank()) {
+            updateCollapsableProgressPanelMessage(
+              model = model,
+              title = "Searching in Web...",
+              inProgress = true,
+              doneIcon = Icons.Rounded.Check,
+              addItemTitle = "Query",
+              addItemDescription = input,
+            )
+            val outcome = WebSearchHelper.searchWithStatus(input)
+            if (outcome.error != null) {
+              updateCollapsableProgressPanelMessage(
+                model = model,
+                title = "Web search failed (no internet)",
+                inProgress = false,
+                doneIcon = Icons.Rounded.ErrorOutline,
+                addItemTitle = "Error",
+                addItemDescription = outcome.error,
+              )
+              addLogMessageToLastCollapsableProgressPanel(
+                model = model,
+                logMessage = LogMessage(level = LogMessageLevel.Error, message = outcome.error),
+              )
+            } else {
+              val summaryItems = if (outcome.results.isEmpty()) {
+                listOf(ProgressPanelItem("Results", "No results found"))
+              } else {
+                outcome.results.mapIndexed { idx, r ->
+                  ProgressPanelItem(
+                    title = "${idx + 1}. ${r.title}",
+                    description = "${r.snippet}\n${r.url}",
+                  )
+                }
+              }
+              val curPanel = getLastMessageWithType(model, ChatMessageType.COLLAPSABLE_PROGRESS_PANEL)
+                as? ChatMessageCollapsableProgressPanel
+              replaceLastMessage(
+                model = model,
+                message = ChatMessageCollapsableProgressPanel(
+                  title = "Searched the Web · ${outcome.results.size} results",
+                  inProgress = false,
+                  accelerator = accelerator,
+                  doneIcon = Icons.Rounded.Check,
+                  items = (curPanel?.items ?: listOf(ProgressPanelItem("Query", input))) + summaryItems,
+                ),
+                type = ChatMessageType.COLLAPSABLE_PROGRESS_PANEL,
+              )
+            }
+            addMessage(model = model, message = ChatMessageLoading(accelerator = accelerator))
+            WebSearchHelper.formatPromptWithSearchOutcome(input, outcome)
           } else {
             input
           }

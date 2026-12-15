@@ -22,6 +22,7 @@ package com.google.ai.edge.gallery.ui.common
 // import com.google.ai.edge.gallery.ui.theme.GalleryTheme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -102,7 +103,9 @@ fun ModelPicker(
         Column(modifier = Modifier.weight(1f)) {
           Text(
             model.displayName.ifEmpty { model.name },
+            maxLines = 1,
             style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.basicMarquee(),
           )
           if (model.runtimeType != RuntimeType.AICORE) {
             Row(

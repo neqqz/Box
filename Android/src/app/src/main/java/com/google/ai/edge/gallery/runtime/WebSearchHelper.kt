@@ -34,6 +34,12 @@ object WebSearchHelper {
     val url: String,
   )
 
+  data class SearchOutcome(
+    val query: String,
+    val results: List<SearchResult>,
+    val error: String? = null,
+  )
+
   fun init(context: Context) {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     _isEnabled.value = prefs.getBoolean(KEY_WEB_SEARCH, false)
@@ -46,24 +52,59 @@ object WebSearchHelper {
   }
 
   suspend fun search(query: String, maxResults: Int = 5): List<SearchResult> =
+    searchWithStatus(query, maxResults).results
+
+  suspend fun searchWithStatus(query: String, maxResults: Int = 5): SearchOutcome =
     withContext(Dispatchers.IO) {
       val trimmed = query.trim()
-      if (trimmed.isEmpty()) return@withContext emptyList()
-      OfflineMode.assertOnlineOrThrow()
+      if (trimmed.isEmpty()) return@withContext SearchOutcome(trimmed, emptyList())
+      if (OfflineMode.isEnabled.value) {
+        return@withContext SearchOutcome(
+          query = trimmed,
+          results = emptyList(),
+          error = "Hard Offline Mode is enabled — internet access is blocked.",
+        )
+      }
 
-      val htmlResults = runCatching { searchDuckDuckGoHtml(trimmed, maxResults) }
-        .onFailure { Log.w(TAG, "DuckDuckGo HTML search failed: ${it.message}") }
-        .getOrDefault(emptyList())
-      if (htmlResults.isNotEmpty()) return@withContext htmlResults
+      var lastError: Throwable? = null
 
-      val instantResults = runCatching { searchDuckDuckGoInstant(trimmed, maxResults) }
-        .onFailure { Log.w(TAG, "DuckDuckGo Instant Answer failed: ${it.message}") }
-        .getOrDefault(emptyList())
-      if (instantResults.isNotEmpty()) return@withContext instantResults
+      val htmlRes = runCatching { searchDuckDuckGoHtml(trimmed, maxResults) }
+        .onFailure {
+          lastError = it
+          Log.w(TAG, "DuckDuckGo HTML search failed: ${it.message}")
+        }
+      val htmlResults = htmlRes.getOrNull().orEmpty()
+      if (htmlResults.isNotEmpty()) {
+        return@withContext SearchOutcome(trimmed, htmlResults)
+      }
 
-      runCatching { searchWikipedia(trimmed, maxResults) }
-        .onFailure { Log.w(TAG, "Wikipedia search failed: ${it.message}") }
-        .getOrDefault(emptyList())
+      val instantRes = runCatching { searchDuckDuckGoInstant(trimmed, maxResults) }
+        .onFailure {
+          lastError = it
+          Log.w(TAG, "DuckDuckGo Instant Answer failed: ${it.message}")
+        }
+      val instantResults = instantRes.getOrNull().orEmpty()
+      if (instantResults.isNotEmpty()) {
+        return@withContext SearchOutcome(trimmed, instantResults)
+      }
+
+      val wikiRes = runCatching { searchWikipedia(trimmed, maxResults) }
+        .onFailure {
+          lastError = it
+          Log.w(TAG, "Wikipedia search failed: ${it.message}")
+        }
+      val wikiResults = wikiRes.getOrNull().orEmpty()
+      if (wikiResults.isNotEmpty()) {
+        return@withContext SearchOutcome(trimmed, wikiResults)
+      }
+
+      val allFailed = htmlRes.isFailure && instantRes.isFailure && wikiRes.isFailure
+      val errorMsg = if (allFailed) {
+        "No internet connection or search unreachable (${lastError?.message ?: "network error"})."
+      } else {
+        null
+      }
+      SearchOutcome(trimmed, emptyList(), error = errorMsg)
     }
 
   private fun searchWikipedia(query: String, maxResults: Int): List<SearchResult> {
@@ -86,6 +127,15 @@ object WebSearchHelper {
       }
     }
     return results
+  }
+
+  fun formatPromptWithSearchOutcome(query: String, outcome: SearchOutcome): String {
+    if (outcome.error != null) {
+      return "Web search for \"$query\" failed: ${outcome.error}\n" +
+        "Let the user know that web search failed due to missing internet / network error, and answer using your offline knowledge if possible.\n" +
+        "User: $query"
+    }
+    return formatPromptWithSearchResults(query, outcome.results)
   }
 
   fun formatPromptWithSearchResults(query: String, results: List<SearchResult>): String {

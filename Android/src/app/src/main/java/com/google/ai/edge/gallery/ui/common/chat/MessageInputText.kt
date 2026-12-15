@@ -698,12 +698,18 @@ fun MessageInputText(
                   // Web search toggle.
                   IconButton(
                     onClick = { WebSearchHelper.setEnabled(context, !webSearchEnabled) },
+                    modifier =
+                      Modifier.size(36.dp)
+                        .clip(CircleShape)
+                        .background(
+                          if (webSearchEnabled) Color(0xFF1A73E8) else Color.Transparent
+                        ),
                   ) {
                     Icon(
                       Icons.Rounded.Public,
                       contentDescription = "Web search toggle",
                       tint =
-                        if (webSearchEnabled) MaterialTheme.colorScheme.primary
+                        if (webSearchEnabled) Color.White
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }

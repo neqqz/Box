@@ -70,7 +70,7 @@ data class Model(
    *
    * If this field is not set, the `name` field above will be used as the default display name.
    */
-  val displayName: String = "",
+  var displayName: String = "",
 
   /**
    * (optional)
@@ -256,7 +256,7 @@ data class Model(
   val llmMaxToken: Int = 0,
 
   /** Compatible accelerators. */
-  val accelerators: List<Accelerator> = listOf(),
+  var accelerators: List<Accelerator> = listOf(),
 
   /** Accelerator for running vision encoder. */
   val visionAccelerator: Accelerator = Accelerator.GPU,

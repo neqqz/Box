@@ -3,7 +3,6 @@ package com.google.ai.edge.gallery.ui.imagetools
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.os.Environment
@@ -336,7 +335,7 @@ private fun MiganInpaintScreen() {
             isProcessing = true
             try {
               val mask = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
-              val canvas = Canvas(mask)
+              val canvas = android.graphics.Canvas(mask)
               val sx = bmp.width.toFloat() / canvasWidthPx.coerceAtLeast(1)
               val sy = bmp.height.toFloat() / canvasHeightPx.coerceAtLeast(1)
               val scale = maxOf(sx, sy)

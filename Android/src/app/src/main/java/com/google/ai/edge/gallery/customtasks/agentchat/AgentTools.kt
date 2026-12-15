@@ -98,11 +98,19 @@ class AgentTools() : ToolSet {
       return mapOf("error" to "Network request blocked: Box is in offline-only mode.", "results" to emptyList<Any>())
     }
     return runBlocking(Dispatchers.IO) {
-      val results = WebSearchHelper.search(query)
-      mapOf(
-        "query" to query,
-        "results" to results.map { mapOf("title" to it.title, "snippet" to it.snippet, "url" to it.url) },
-      )
+      val outcome = WebSearchHelper.searchWithStatus(query)
+      if (outcome.error != null) {
+        mapOf(
+          "query" to query,
+          "error" to outcome.error,
+          "results" to emptyList<Any>(),
+        )
+      } else {
+        mapOf(
+          "query" to query,
+          "results" to outcome.results.map { mapOf("title" to it.title, "snippet" to it.snippet, "url" to it.url) },
+        )
+      }
     }
   }
 
