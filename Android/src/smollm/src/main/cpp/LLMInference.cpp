@@ -43,20 +43,22 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     }
 
     const char* preferBackend = getenv("BOX_PREFER_BACKEND");
+    bool wantHtp = preferBackend != nullptr && strcmp(preferBackend, "HTP") == 0;
     std::vector<ggml_backend_dev_t> selectedDevices;
-    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
-        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
-        if (dev == nullptr) {
-            LOGe("backend device[%zu] is null (backend failed to initialize)", i);
-            continue;
-        }
-        ggml_backend_reg_t reg = ggml_backend_dev_backend_reg(dev);
-        const char* regName = reg ? ggml_backend_reg_name(reg) : "";
-        const char* devName = ggml_backend_dev_name(dev);
-        LOGi("backend device[%zu]: reg=%s name=%s", i, regName ? regName : "", devName ? devName : "");
-        if (preferBackend != nullptr && preferBackend[0] != '\0' && regName != nullptr &&
-            strcmp(regName, preferBackend) == 0) {
-            selectedDevices.push_back(dev);
+    if (wantHtp) {
+        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+            ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+            if (dev == nullptr) {
+                LOGe("backend device[%zu] is null (backend failed to initialize)", i);
+                continue;
+            }
+            ggml_backend_reg_t reg = ggml_backend_dev_backend_reg(dev);
+            const char* regName = reg ? ggml_backend_reg_name(reg) : "";
+            const char* devName = ggml_backend_dev_name(dev);
+            LOGi("backend device[%zu]: reg=%s name=%s", i, regName ? regName : "", devName ? devName : "");
+            if (regName != nullptr && strcmp(regName, "HTP") == 0) {
+                selectedDevices.push_back(dev);
+            }
         }
     }
 
@@ -64,11 +66,11 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     model_params.use_mmap = useMmap;
     model_params.use_mlock = useMlock;
     model_params.n_gpu_layers = nGpuLayers;
-    if (preferBackend != nullptr && strcmp(preferBackend, "HTP") == 0 && selectedDevices.empty()) {
+    if (wantHtp && selectedDevices.empty()) {
         LOGe("Hexagon NPU (HTP) requested, but no HTP backend device was initialized");
         throw std::runtime_error("Hexagon NPU (HTP) device unavailable on this device");
     }
-    if (!selectedDevices.empty()) {
+    if (wantHtp && !selectedDevices.empty()) {
         selectedDevices.push_back(nullptr);
         model_params.devices = selectedDevices.data();
     }
