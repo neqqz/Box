@@ -660,103 +660,124 @@ fun MessageInputText(
                   }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  // Mic (voice input / dictation).
-                  IconButton(
-                    enabled = !inProgress && !isResettingSession,
-                    onClick = {
-                      val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(
-                          RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                          RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                        )
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak now")
-                      }
-                      if (intent.resolveActivity(context.packageManager) != null) {
-                        speechInputLauncher.launch(intent)
-                      } else {
-                        when (PackageManager.PERMISSION_GRANTED) {
-                          ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.RECORD_AUDIO,
-                          ) -> handleClickRecordAudioClip()
-                          else ->
-                            recordAudioClipsPermissionLauncher.launch(
-                              Manifest.permission.RECORD_AUDIO
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(2.dp),
+                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    ) {
+                      // Mic (voice input / dictation).
+                      IconButton(
+                        enabled = !inProgress && !isResettingSession,
+                        modifier = Modifier.size(30.dp),
+                        onClick = {
+                          val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(
+                              RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                              RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
                             )
-                        }
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak now")
+                          }
+                          if (intent.resolveActivity(context.packageManager) != null) {
+                            speechInputLauncher.launch(intent)
+                          } else {
+                            when (PackageManager.PERMISSION_GRANTED) {
+                              ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO,
+                              ) -> handleClickRecordAudioClip()
+                              else ->
+                                recordAudioClipsPermissionLauncher.launch(
+                                  Manifest.permission.RECORD_AUDIO
+                                )
+                            }
+                          }
+                        },
+                      ) {
+                        Icon(
+                          Icons.Rounded.Mic,
+                          contentDescription = "Voice input toggle",
+                          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                          modifier = Modifier.size(18.dp),
+                        )
                       }
-                    },
-                  ) {
-                    Icon(
-                      Icons.Rounded.Mic,
-                      contentDescription = "Voice input toggle",
-                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  }
 
-                  // Web search toggle.
-                  IconButton(
-                    onClick = { WebSearchHelper.setEnabled(context, !webSearchEnabled) },
-                    modifier =
-                      Modifier.size(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                          if (webSearchEnabled) Color(0xFF1A73E8) else Color.Transparent
-                        ),
-                  ) {
-                    Icon(
-                      Icons.Rounded.Public,
-                      contentDescription = "Web search toggle",
-                      tint =
-                        if (webSearchEnabled) Color.White
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  }
-
-                  // Speaker (voice reply toggle).
-                  IconButton(
-                    onClick = {
-                      voiceReplyEnabled = !voiceReplyEnabled
-                      context
-                        .getSharedPreferences("box_settings", android.content.Context.MODE_PRIVATE)
-                        .edit()
-                        .putBoolean("voice_reply_enabled", voiceReplyEnabled)
-                        .apply()
-                    },
-                  ) {
-                    Icon(
-                      if (voiceReplyEnabled) Icons.AutoMirrored.Rounded.VolumeUp
-                      else Icons.AutoMirrored.Rounded.VolumeOff,
-                      contentDescription = "Voice reply toggle",
-                      tint =
-                        if (voiceReplyEnabled) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  }
-
-                  // Camera.
-                  IconButton(
-                    enabled = !inProgress && !isResettingSession,
-                    onClick = {
-                      when (PackageManager.PERMISSION_GRANTED) {
-                        ContextCompat.checkSelfPermission(
-                          context,
-                          Manifest.permission.CAMERA,
-                        ) -> {
-                          showCameraCaptureBottomSheet = true
-                        }
-                        else -> {
-                          takePicturePermissionLauncher.launch(Manifest.permission.CAMERA)
-                        }
+                      // Web search toggle.
+                      IconButton(
+                        onClick = { WebSearchHelper.setEnabled(context, !webSearchEnabled) },
+                        modifier =
+                          Modifier.size(30.dp)
+                            .clip(CircleShape)
+                            .background(
+                              if (webSearchEnabled) Color(0xFF1A73E8) else Color.Transparent
+                            ),
+                      ) {
+                        Icon(
+                          Icons.Rounded.Public,
+                          contentDescription = "Web search toggle",
+                          tint =
+                            if (webSearchEnabled) Color.White
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                          modifier = Modifier.size(18.dp),
+                        )
                       }
-                    },
-                  ) {
-                    Icon(
-                      Icons.Rounded.Videocam,
-                      contentDescription = "Camera",
-                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+
+                      // Speaker (voice reply toggle).
+                      IconButton(
+                        modifier = Modifier.size(30.dp),
+                        onClick = {
+                          voiceReplyEnabled = !voiceReplyEnabled
+                          context
+                            .getSharedPreferences("box_settings", android.content.Context.MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("voice_reply_enabled", voiceReplyEnabled)
+                            .apply()
+                        },
+                      ) {
+                        Icon(
+                          if (voiceReplyEnabled) Icons.AutoMirrored.Rounded.VolumeUp
+                          else Icons.AutoMirrored.Rounded.VolumeOff,
+                          contentDescription = "Voice reply toggle",
+                          tint =
+                            if (voiceReplyEnabled) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                          modifier = Modifier.size(18.dp),
+                        )
+                      }
+
+                      // Camera.
+                      IconButton(
+                        enabled = !inProgress && !isResettingSession,
+                        modifier = Modifier.size(30.dp),
+                        onClick = {
+                          when (PackageManager.PERMISSION_GRANTED) {
+                            ContextCompat.checkSelfPermission(
+                              context,
+                              Manifest.permission.CAMERA,
+                            ) -> {
+                              showCameraCaptureBottomSheet = true
+                            }
+                            else -> {
+                              takePicturePermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                          }
+                        },
+                      ) {
+                        Icon(
+                          Icons.Rounded.Videocam,
+                          contentDescription = "Camera",
+                          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                          modifier = Modifier.size(18.dp),
+                        )
+                      }
+                    }
                   }
 
                   // Stop button.

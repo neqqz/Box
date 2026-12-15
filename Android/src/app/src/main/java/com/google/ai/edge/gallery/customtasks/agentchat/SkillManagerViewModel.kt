@@ -65,10 +65,10 @@ private const val SKILL_ALLOWLIST_URL = ""
 val TRYOUT_CHIPS: List<SkillTryOutChip> =
   listOf(
     SkillTryOutChip(
-      icon = Icons.Outlined.Map,
-      label = "Interactive Map",
-      prompt = "Show me Googleplex on interactive map.",
-      skillName = "interactive-map",
+      icon = Icons.Outlined.Tag,
+      label = "JSON Formatter",
+      prompt = "Format and validate this JSON: {\"name\":\"Box\",\"version\":3,\"features\":[\"ai\",\"offline\"]}",
+      skillName = "json-formatter",
     ),
     SkillTryOutChip(
       icon = Icons.Outlined.Password,

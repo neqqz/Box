@@ -25,6 +25,7 @@ import com.google.ai.edge.gallery.common.CallJsSkillResultImage
 import com.google.ai.edge.gallery.common.CallJsSkillResultWebview
 import com.google.ai.edge.gallery.common.LOCAL_URL_BASE
 import com.google.ai.edge.gallery.common.SkillProgressAgentAction
+import com.google.ai.edge.gallery.proto.Skill
 import com.google.ai.edge.gallery.runtime.WebSearchHelper
 import com.google.ai.edge.gallery.security.OfflineMode
 import com.google.ai.edge.litertlm.Tool
@@ -48,6 +49,15 @@ class AgentTools() : ToolSet {
   var resultImageToShow: CallJsSkillResultImage? = null
   var resultWebviewToShow: CallJsSkillResultWebview? = null
 
+  private fun findSkillByName(skills: List<Skill>, rawName: String): Skill? {
+    val needle = rawName.trim()
+    val normalizedNeedle = needle.replace('-', ' ').replace('_', ' ')
+    return skills.find {
+      it.name.equals(needle, ignoreCase = true) ||
+        it.name.replace('-', ' ').replace('_', ' ').equals(normalizedNeedle, ignoreCase = true)
+    }
+  }
+
   /** Loads skill. */
   @Tool(description = "Loads a skill.")
   fun loadSkill(
@@ -55,7 +65,7 @@ class AgentTools() : ToolSet {
   ): Map<String, String> {
     return runBlocking(Dispatchers.Default) {
       val skills = skillManagerViewModel.getSelectedSkills()
-      val skill = skills.find { it.name.equals(skillName.trim(), ignoreCase = true) }
+      val skill = findSkillByName(skills, skillName)
       val skillContent =
         if (skill != null) {
           "---\nname: ${skill.name}\ndescription: ${skill.description}\n---\n\n${skill.instructions}"
@@ -133,17 +143,17 @@ class AgentTools() : ToolSet {
       )
 
       val skills = skillManagerViewModel.getSelectedSkills()
-      val skill = skills.find { it.name.equals(skillName.trim(), ignoreCase = true) }
+      val skill = findSkillByName(skills, skillName)
 
       if (skill == null) {
         _actionChannel.send(
           SkillProgressAgentAction(
-            label = "Failed to call skill \"$scriptName\"",
+            label = "Failed to call skill \"$skillName\"",
             inProgress = false,
           )
         )
         return@runBlocking mapOf(
-          "error" to "Skill \"${scriptName}\" not found",
+          "error" to "Skill \"${skillName}\" not found or not enabled",
           "status" to "failed",
         )
       }
@@ -237,7 +247,7 @@ class AgentTools() : ToolSet {
           Log.d(TAG, "Got an webview response.")
           val webviewUrl =
             skillManagerViewModel.getJsSkillWebviewUrl(
-              skillName = skillName,
+              skillName = skill.name,
               url = webview.url ?: "",
             )
           Log.d(TAG, "Webview url: $webviewUrl")
