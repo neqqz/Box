@@ -103,6 +103,9 @@ data class Task(
   /** Whether the task is experimental. */
   val experimental: Boolean = false,
 
+  /** Whether to display the model count label on the home task card. */
+  val showModelCount: Boolean = true,
+
   /** Whether the task should have a "new" badge on home screen. */
   val newFeature: Boolean = false,
 

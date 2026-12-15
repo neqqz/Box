@@ -506,8 +506,9 @@ class BackgroundRemovalTask @Inject constructor() : CustomTask {
     label = "Background Removal",
     category = Category.IMAGE_GEN,
     icon = Icons.Outlined.ContentCut,
-    description = "Remove image backgrounds on-device with the U²-Net model built into the app.",
+    description = "Remove image backgrounds on-device with the U²-Net model built into the app. Works fully offline, no Google Play services needed.",
     shortDescription = "Remove image backgrounds",
+    showModelCount = false,
     models = mutableListOf(
       bundledModel("U²-Net (Bundled)", "Built-in U²-Net FP16 segmentation model.", "u2net_fp16.tflite", "bgremoval_models/u2net_fp16.tflite", 88_230_272L)
     ),
@@ -673,8 +674,9 @@ class MlKitVisionTask @Inject constructor() : CustomTask {
     label = "Nano",
     category = Category.LLM,
     icon = Icons.Outlined.CenterFocusStrong,
-    description = "On-device AI powered by ML Kit & Gemini Nano (Summarize, Proofread, Rewrite, Describe, Prompt, Chat, Speech, OCR, Barcode, Labels, Faces, Pose, Face Mesh).",
+    description = "On-device AI powered by ML Kit, running on the device's NPU/TPU — no internet required. GenAI features (Summarize, Proofread, Rewrite, Chat, Describe, Prompt, Speech) use Gemini Nano via AICore — needs Pixel 9+/10/11 or a recent Samsung, Xiaomi, OnePlus, OPPO or vivo flagship. Vision tools (Text, Barcode, Labels, Face) work on all devices.",
     shortDescription = "ML Kit · NPU-accelerated on-device AI",
+    showModelCount = false,
     models = mutableListOf(
       bundledModel("Nano & ML Kit (Bundled)", "Gemini Nano GenAI + ML Kit Vision tools.", "mlkit", "mlkit", 0L)
     ),

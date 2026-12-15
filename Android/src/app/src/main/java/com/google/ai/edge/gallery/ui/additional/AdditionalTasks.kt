@@ -51,7 +51,7 @@ class BoxAssistTask @Inject constructor() : CustomTask {
     label = "Box Assist",
     category = Category.LLM,
     icon = Icons.Outlined.AccessibilityNew,
-    description = "Camera assistance for blind and low-vision users — spoken, on-device, offline, one download.",
+    description = "Camera assistance for blind and low-vision users — spoken, on-device, offline, one download. Live mode calls out people and obstacles; Reading mode reads mail, labels and menus aloud; Describe mode answers questions about what the camera sees, and voice questions let you ask by speaking instead of tapping.",
     shortDescription = "Spoken camera assistance",
     models = mutableListOf(simpleModel("Box Assist", "Live, Reading, and Describe spoken camera assistance.")),
   )
@@ -78,7 +78,7 @@ class BonsaiTask @Inject constructor() : CustomTask {
     label = "Bonsai Image",
     category = Category.IMAGE_GEN,
     icon = Icons.Outlined.AutoAwesome,
-    description = "Text-to-image with Bonsai Image 4B, a ternary-weight build of FLUX.2 [klein] running on CPU via LiteRT.",
+    description = "Text-to-image with Bonsai Image 4B, a ternary-weight build of FLUX.2 [klein] running on the CPU via three LiteRT graphs. 512×512, 4 steps — double klein's resolution from a smaller download. ~4.3GB one-time download; nothing leaves your device.",
     shortDescription = "512×512 on-device text-to-image",
     models = mutableListOf(
       Model(
@@ -128,7 +128,7 @@ class FluxKleinTask @Inject constructor() : CustomTask {
     label = "FLUX.2 klein",
     category = Category.IMAGE_GEN,
     icon = Icons.Outlined.AutoAwesome,
-    description = "Text-to-image with Black Forest Labs' FLUX.2 [klein] 4B diffusion transformer via chunked LiteRT graphs.",
+    description = "Text-to-image with Black Forest Labs' FLUX.2 [klein] 4B diffusion transformer, running fully on the phone GPU via chunked LiteRT graphs — a modern 4B model, well beyond classic Stable Diffusion. 256×256, 4 steps, a few minutes per image. ~7.4GB one-time download; nothing leaves your device.",
     shortDescription = "FLUX.2 on-device text-to-image",
     models = mutableListOf(
       Model(
@@ -184,7 +184,7 @@ class IrisTask @Inject constructor() : CustomTask {
     label = "iris-3b",
     category = Category.IMAGE_GEN,
     icon = Icons.Outlined.AutoAwesome,
-    description = "Text-to-image with Speridlabs' iris-3b Turbo, a 3B pixel-space diffusion transformer with Qwen3-VL-4B text encoder.",
+    description = "Text-to-image with Speridlabs' iris-3b Turbo, a 3B pixel-space diffusion transformer with a Qwen3-VL-4B text encoder, running fully on the phone GPU via 20 LiteRT graphs. 768×768, 4 steps, a few minutes per image, ~5GB of memory while it works. ~13.7GB one-time download; nothing leaves your device.",
     shortDescription = "iris-3b on-device text-to-image",
     models = mutableListOf(simpleModel("iris-3b Turbo", "768×768, 4 steps (~13.7 GB).", 13_700_000_000L)),
   )
@@ -248,7 +248,7 @@ class DewarpTask @Inject constructor() : CustomTask {
     label = "Flatten",
     category = Category.IMAGE_GEN,
     icon = Icons.Outlined.CropRotate,
-    description = "Straighten a photo of a curved or crumpled page so the text lies flat again.",
+    description = "Straighten a photo of a curved or crumpled page so the text lies flat again — handy for receipts, book pages and forms shot at an angle. Runs on-device, fully offline.",
     shortDescription = "Flatten photographed documents",
     models = mutableListOf(
       Model(
@@ -299,7 +299,7 @@ class SketchTask @Inject constructor() : CustomTask {
     label = "Sketch",
     category = Category.IMAGE_GEN,
     icon = Icons.Outlined.Brush,
-    description = "Turn a portrait photo into a pencil line drawing, on-device and fully offline.",
+    description = "Turn a portrait photo into a pencil line drawing, on-device and fully offline. Works best on a single, well-lit face looking at the camera.",
     shortDescription = "Portrait photo to pencil sketch",
     models = mutableListOf(simpleModel("Pencil Sketch", "Portrait photo to pencil sketch.")),
   )
@@ -319,8 +319,8 @@ class SenseVoiceTask @Inject constructor() : CustomTask {
     label = "SenseVoice",
     category = Category.VOICE,
     icon = Icons.Outlined.GraphicEq,
-    description = "Fast multilingual speech-to-text using SenseVoice (Chinese, English, Japanese, Korean, Cantonese).",
-    shortDescription = "Fast multilingual speech-to-text",
+    description = "Fast multilingual speech-to-text using SenseVoice (Chinese, English, Japanese, Korean, Cantonese). Roughly 5× faster than Whisper and fully offline — audio never leaves your device.",
+    shortDescription = "Fast multilingual speech-to-text (~5× Whisper)",
     models = mutableListOf(simpleModel("SenseVoice Small", "Fast offline multilingual ASR.")),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
@@ -353,7 +353,7 @@ class SoundGenTask @Inject constructor() : CustomTask {
     label = "SoundGen",
     category = Category.VOICE,
     icon = Icons.Outlined.MusicNote,
-    description = "Describe a sound or piece of music and generate it on-device — fully offline.",
+    description = "Describe a sound or piece of music and generate it on-device — fully offline. Choose a length, then play, export or share the result.",
     shortDescription = "On-device text-to-audio",
     models = mutableListOf(
       Model(
@@ -400,7 +400,7 @@ class SoundGenHdTask @Inject constructor() : CustomTask {
     label = "SoundGen HD",
     category = Category.VOICE,
     icon = Icons.Outlined.MusicNote,
-    description = "Describe a sound or piece of music and generate it on-device in higher quality (up to ~24s).",
+    description = "Describe a sound or piece of music and generate it on-device in higher quality (up to ~24s), fully offline. Choose a length, then play, export or share. Generation takes about a minute.",
     shortDescription = "On-device text-to-audio (HD)",
     models = mutableListOf(
       Model(
@@ -447,7 +447,7 @@ class SoundGenHdLongTask @Inject constructor() : CustomTask {
     label = "SoundGen HD Long",
     category = Category.VOICE,
     icon = Icons.Outlined.MusicNote,
-    description = "Same high quality as SoundGen HD, but for much longer clips — up to ~3 minutes, fully offline.",
+    description = "Same high quality as SoundGen HD, but for much longer clips — up to ~3 minutes, fully offline. Generation is slow (~10-15 minutes per clip); best for long-form pieces.",
     shortDescription = "On-device text-to-audio (long)",
     models = mutableListOf(
       Model(
