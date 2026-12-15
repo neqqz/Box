@@ -35,6 +35,9 @@ jobs:
           cp docs/backend/snapdragon/CMakeUserPresets.json .
           cmake --preset arm64-android-snapdragon-release \
             -B "$GITHUB_WORKSPACE/build-hexagon" \
+            -DCMAKE_C_FLAGS="-march=armv8-a -D_GNU_SOURCE" \
+            -DCMAKE_CXX_FLAGS="-march=armv8-a -D_GNU_SOURCE" \
+            -DGGML_OPENCL=OFF \
             -DGGML_BACKEND_DL=ON \
             -DLLAMA_BUILD_COMMON=OFF \
             -DLLAMA_BUILD_EXAMPLES=OFF \
