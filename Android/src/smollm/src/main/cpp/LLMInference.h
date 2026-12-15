@@ -42,6 +42,7 @@ private:
     std::vector<llama_chat_message> _messages;
     std::vector<char> _formattedMessages;
     std::vector<llama_token> _promptTokens;
+    llama_tokens _kvTokens;
     std::string _response;
     std::string _cacheResponseTokens;
     const char *_chatTemplate = nullptr;
