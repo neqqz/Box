@@ -9,8 +9,11 @@ jobs:
   turnip:
     uses: ./.github/workflows/turnip.yml
 
+  hexagon:
+    uses: ./.github/workflows/hexagon.yml
+
   build:
-    needs: turnip
+    needs: [turnip, hexagon]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +29,17 @@ jobs:
         run: |
           mkdir -p Android/src/app/src/main/assets/turnip
           cp turnip-out/out/libvulkan_freedreno.so Android/src/app/src/main/assets/turnip/
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hexagon-npu
+          path: hexagon-out
+
+      - name: Bundle Hexagon NPU libraries into jniLibs
+        run: |
+          mkdir -p Android/src/app/src/main/jniLibs/arm64-v8a
+          cp hexagon-out/*.so Android/src/app/src/main/jniLibs/arm64-v8a/
+          ls -lh Android/src/app/src/main/jniLibs/arm64-v8a/libggml-*
 
       - uses: actions/setup-java@v4
         with:

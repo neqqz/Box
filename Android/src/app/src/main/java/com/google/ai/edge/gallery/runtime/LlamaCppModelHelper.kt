@@ -69,7 +69,9 @@ object LlamaCppModelHelper : LlmModelHelper {
         val accelerator = model.getStringConfigValue(
             key = ConfigKeys.ACCELERATOR, defaultValue = Accelerator.CPU.label
         )
-        val nGpuLayers = if (accelerator == Accelerator.GPU.label) {
+        val useNpu = accelerator == Accelerator.NPU.label
+        val useGpu = accelerator == Accelerator.GPU.label
+        val nGpuLayers = if (useGpu || useNpu) {
             prefs.getInt("llama_gpu_layers", 99)
         } else {
             0
@@ -79,10 +81,21 @@ object LlamaCppModelHelper : LlmModelHelper {
         val engine = LlamaCppEngine()
         engines[model.name] = engine
         applyVulkanEnvOverrides(context)
+        if (useNpu) {
+            val nativeDir = context.applicationInfo.nativeLibraryDir
+            android.system.Os.setenv(
+                "ADSP_LIBRARY_PATH",
+                "$nativeDir;/vendor/dsp/cdsp;/system/lib/rfsa/adsp;/system/vendor/lib/rfsa/adsp;/dsp",
+                true,
+            )
+            android.system.Os.setenv("GGML_HEXAGON_NDEV", "1", true)
+        } else {
+            android.system.Os.setenv("GGML_HEXAGON_NDEV", "0", true)
+        }
         // Turnip is the default Vulkan driver for GPU runs; BOX_VK_DRIVER=system (vk_env.txt) switches back to Qualcomm's.
-        if (nGpuLayers > 0 && System.getenv("BOX_VK_DRIVER") != "system") setupTurnipDriver(context, engine)
+        if (useGpu && nGpuLayers > 0 && System.getenv("BOX_VK_DRIVER") != "system") setupTurnipDriver(context, engine)
         engine.loadBackends(context.applicationInfo.nativeLibraryDir)
-        val gpuDevice = if (nGpuLayers > 0) engine.getGpuDeviceInfo() else ""
+        val gpuDevice = if (useGpu && nGpuLayers > 0) engine.getGpuDeviceInfo() else ""
         Log.d(
             TAG,
             "Initializing llama.cpp engine for: $modelPath " +
