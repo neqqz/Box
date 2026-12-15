@@ -51,6 +51,48 @@ object WebSearchHelper {
     _isEnabled.value = enabled
   }
 
+  /**
+   * Heuristic check so regular chat only hits the network when the prompt likely needs
+   * up-to-date, external, or factual web lookup rather than greetings, chitchat, or pure coding.
+   */
+  fun needsWebSearch(query: String): Boolean {
+    val q = query.trim().lowercase()
+    if (q.length < 4) return false
+
+    val chitchatExact = setOf(
+      "привет", "здравствуй", "здравствуйте", "хай", "ку", "доброе утро", "добрый день",
+      "добрый вечер", "как дела", "как ты", "что делаешь", "спасибо", "благодарю", "пока",
+      "ок", "окей", "понял", "ясно", "да", "нет", "хорошо", "ладно", "тест",
+      "hi", "hello", "hey", "how are you", "thanks", "thank you", "ok", "okay", "bye", "test",
+    )
+    val stripped = q.trimEnd('!', '?', '.', ',', ' ')
+    if (stripped in chitchatExact) return false
+
+    val explicitWebKeywords = listOf(
+      "найди", "поищи", "загугли", "погугли", "в интернете", "в сети", "в гугле", "википед",
+      "новости", "погода", "курс ", "цена ", "сколько стоит", "свежи", "актуальн", "сегодня",
+      "вчера", "сейчас", "последн", "вышел", "релиз", "версия", "когда будет", "кто победил",
+      "кто выиграл", "search", "google", "look up", "find online", "internet", "web",
+      "latest", "recent", "current", "today", "news", "weather", "price", "release", "2025", "2026", "2027",
+      "http://", "https://", ".com", ".ru", ".org",
+    )
+    if (explicitWebKeywords.any { q.contains(it) }) return true
+
+    val localTaskPrefixes = listOf(
+      "напиши код", "напиши скрипт", "напиши стих", "напиши текст", "придумай", "сочини",
+      "переведи", "исправь", "сократи", "перескажи", "резюмируй", "объясни этот",
+      "write a ", "write code", "translate", "summarize", "rewrite", "fix this", "debug",
+    )
+    if (localTaskPrefixes.any { q.startsWith(it) }) return false
+
+    val questionSignals = listOf(
+      "кто ", "где ", "когда ", "сколько ", "какой ", "какая ", "какие ", "что такое ",
+      "почему ", "зачем ", "как работает ", "who ", "where ", "when ", "what is ", "how many ",
+      "how much ",
+    )
+    return (q.contains("?") || questionSignals.any { q.startsWith(it) }) && q.split(Regex("\\s+")).size >= 3
+  }
+
   suspend fun search(query: String, maxResults: Int = 5): List<SearchResult> =
     searchWithStatus(query, maxResults).results
 

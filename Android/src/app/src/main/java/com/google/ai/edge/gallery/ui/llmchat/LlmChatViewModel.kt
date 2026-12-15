@@ -407,7 +407,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
         val extraContext = if (enableThinking) mapOf("enable_thinking" to "true") else null
 
         val effectiveInput =
-          if (WebSearchHelper.isEnabled.value && input.isNotBlank()) {
+          if (WebSearchHelper.isEnabled.value && WebSearchHelper.needsWebSearch(input)) {
             updateCollapsableProgressPanelMessage(
               model = model,
               title = "Searching in Web...",
