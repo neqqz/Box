@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -406,6 +408,15 @@ fun AgentChatScreen(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        FilledTonalButton(
+          enabled = !uiState.inProgress && !uiState.isResettingSession,
+          onClick = { showMcpManagerBottomSheet = true },
+          contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
+          Icon(Icons.Rounded.Extension, contentDescription = null, modifier = Modifier.size(20.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("MCP")
+        }
         for (promptChip in TRYOUT_CHIPS) {
           FilledTonalButton(
             enabled =

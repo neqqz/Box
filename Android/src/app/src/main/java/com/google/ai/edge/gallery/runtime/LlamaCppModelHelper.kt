@@ -56,7 +56,12 @@ object LlamaCppModelHelper : LlmModelHelper {
             configuredThreads.coerceAtMost(availableProcessors)
         }
         val configuredContextSize = prefs.getInt("llama_context_size", 0)
-        val contextSize = if (configuredContextSize > 0) configuredContextSize.toLong() else null
+        val modelMaxTokens = model.getIntConfigValue(key = ConfigKeys.MAX_TOKENS, defaultValue = 0)
+        val contextSize = when {
+            modelMaxTokens > 0 && modelMaxTokens != model.llmMaxToken -> modelMaxTokens.toLong()
+            configuredContextSize > 0 -> configuredContextSize.toLong()
+            else -> null
+        }
         val useMmap = prefs.getBoolean("llama_use_mmap", false)
         val useMlock = prefs.getBoolean("llama_use_mlock", false)
         val kvCacheQ8 = prefs.getBoolean("llama_kv_cache_q8", false)

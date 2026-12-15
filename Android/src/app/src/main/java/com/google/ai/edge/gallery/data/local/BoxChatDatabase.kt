@@ -86,6 +86,29 @@ abstract class BoxChatDatabase : RoomDatabase() {
             val passphrase = SecurityUtils.getDatabasePassphrase(context)
             val factory = SupportOpenHelperFactory(passphrase)
 
+            // Recover gracefully if an existing DB file cannot be opened with the current key
+            // (e.g., SQLiteNotADatabaseException code 26 after key rotation or backup restore).
+            val dbFile = context.getDatabasePath(DB_NAME)
+            if (dbFile.exists()) {
+                try {
+                    val checkConfig = androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                        .name(DB_NAME)
+                        .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(5) {
+                            override fun onCreate(db: SupportSQLiteDatabase) {}
+                            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                        })
+                        .build()
+                    val checkHelper = factory.create(checkConfig)
+                    checkHelper.writableDatabase.use { db ->
+                        db.query("SELECT COUNT(*) FROM sqlite_schema").close()
+                    }
+                    checkHelper.close()
+                } catch (e: Exception) {
+                    android.util.Log.w("BoxChatDatabase", "Unreadable database deleted for recovery", e)
+                    context.deleteDatabase(DB_NAME)
+                }
+            }
+
             return Room.databaseBuilder(
                 context.applicationContext,
                 BoxChatDatabase::class.java,

@@ -232,18 +232,16 @@ fun createLlmChatConfigs(
   supportThinking: Boolean = false,
   supportSpeculativeDecoding: Boolean = false,
 ): List<Config> {
-  var maxTokensConfig: Config =
-    LabelConfig(key = ConfigKeys.MAX_TOKENS, defaultValue = "$defaultMaxToken")
-  if (defaultMaxContextLength != null) {
-    maxTokensConfig =
-      NumberSliderConfig(
-        key = ConfigKeys.MAX_TOKENS,
-        sliderMin = 2000f,
-        sliderMax = defaultMaxContextLength.toFloat(),
-        defaultValue = defaultMaxToken.toFloat(),
-        valueType = ValueType.INT,
-      )
-  }
+  val minMaxTokens = minOf(512, defaultMaxToken).toFloat()
+  val maxContextTokens = (defaultMaxContextLength ?: maxOf(32768, defaultMaxToken)).toFloat()
+  val maxTokensConfig: Config =
+    NumberSliderConfig(
+      key = ConfigKeys.MAX_TOKENS,
+      sliderMin = minMaxTokens,
+      sliderMax = maxContextTokens,
+      defaultValue = defaultMaxToken.toFloat().coerceIn(minMaxTokens, maxContextTokens),
+      valueType = ValueType.INT,
+    )
   val configs =
     listOf(
         maxTokensConfig,

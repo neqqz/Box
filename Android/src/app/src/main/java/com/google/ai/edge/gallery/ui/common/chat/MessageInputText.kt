@@ -649,27 +649,13 @@ fun MessageInputText(
                     }
                   }
 
-                  // Skills & MCP.
+                  // Skills.
                   if (showSkillsPicker) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                      OutlinedButton(
-                        onClick = onSkillsClicked,
-                        enabled = !inProgress && !isResettingSession && !modelInitializing,
-                      ) {
-                        Text(stringResource(R.string.skills))
-                      }
-                      OutlinedButton(
-                        onClick = { onMcpClicked?.invoke() },
-                        enabled = !inProgress && !isResettingSession && !modelInitializing,
-                      ) {
-                        Icon(
-                          Icons.Rounded.Extension,
-                          contentDescription = null,
-                          modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("MCP")
-                      }
+                    OutlinedButton(
+                      onClick = onSkillsClicked,
+                      enabled = !inProgress && !isResettingSession && !modelInitializing,
+                    ) {
+                      Text(stringResource(R.string.skills))
                     }
                   }
                 }

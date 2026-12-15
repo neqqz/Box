@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -160,16 +163,33 @@ fun ModelPickerChip(
   // Model picker.
   val curModelPickerModel = modelPickerModel
   if (showModelPicker && curModelPickerModel != null) {
-    ModalBottomSheet(onDismissRequest = { showModelPicker = false }, sheetState = sheetState) {
-      ModelPicker(
-        task = task,
-        modelManagerViewModel = modelManagerViewModel,
-        onModelSelected = { selectedModel ->
-          showModelPicker = false
-          val prevSelectedModel = modelManagerUiState.selectedModel
-          onModelSelected(prevSelectedModel, selectedModel)
-        },
+    val sheetTopColor =
+      lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.14f)
+    val sheetBgBrush =
+      Brush.verticalGradient(
+        colors =
+          listOf(
+            sheetTopColor,
+            lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.05f),
+            MaterialTheme.colorScheme.background,
+          )
       )
+    ModalBottomSheet(
+      onDismissRequest = { showModelPicker = false },
+      sheetState = sheetState,
+      containerColor = sheetTopColor,
+    ) {
+      Box(modifier = Modifier.fillMaxWidth().background(sheetBgBrush)) {
+        ModelPicker(
+          task = task,
+          modelManagerViewModel = modelManagerViewModel,
+          onModelSelected = { selectedModel ->
+            showModelPicker = false
+            val prevSelectedModel = modelManagerUiState.selectedModel
+            onModelSelected(prevSelectedModel, selectedModel)
+          },
+        )
+      }
     }
   }
 }

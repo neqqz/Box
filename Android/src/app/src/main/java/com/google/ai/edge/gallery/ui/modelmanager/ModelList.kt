@@ -159,7 +159,7 @@ fun ModelList(
 
   Box(
     contentAlignment = Alignment.BottomEnd,
-    modifier = Modifier.background(color = MaterialTheme.colorScheme.surface),
+    modifier = Modifier.background(color = Color.Transparent),
   ) {
     LazyColumn(
       modifier = modifier.padding(horizontal = 16.dp),
@@ -320,7 +320,7 @@ fun ModelList(
           .height(contentPadding.calculateBottomPadding())
           .background(
             Brush.verticalGradient(
-              colors = listOf(Color.Transparent, MaterialTheme.colorScheme.surfaceContainer)
+              colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background)
             )
           )
           .align(Alignment.BottomCenter)
