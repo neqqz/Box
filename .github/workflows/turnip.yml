@@ -3,9 +3,6 @@ name: Build Turnip
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [ci/turnip]
-    paths: [.github/workflows/turnip.yml]
 
 env:
   MESA_VERSION: "26.3.2"
