@@ -441,6 +441,24 @@ private fun NanoChatView() {
   val messages = remember { mutableStateListOf<NanoChatMessage>() }
   var input by remember { mutableStateOf("") }
   var isSending by remember { mutableStateOf(false) }
+  var started by remember { mutableStateOf(false) }
+
+  if (!started && messages.isEmpty()) {
+    Column(
+      modifier = Modifier.fillMaxSize(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      Icon(Icons.Outlined.Chat, contentDescription = null, modifier = Modifier.size(64.dp),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      Spacer(modifier = Modifier.height(12.dp))
+      Text("No conversations yet", style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Spacer(modifier = Modifier.height(20.dp))
+      Button(onClick = { started = true }) { Text("Start a conversation") }
+    }
+    return
+  }
 
   Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
     Row(
