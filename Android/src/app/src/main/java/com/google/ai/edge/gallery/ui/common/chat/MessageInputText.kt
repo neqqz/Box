@@ -61,7 +61,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -150,7 +149,6 @@ import com.google.ai.edge.gallery.data.ModelDownloadStatusType
 import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.SAMPLE_RATE
 import com.google.ai.edge.gallery.data.Task
-import com.google.ai.edge.gallery.runtime.WebSearchHelper
 import com.google.ai.edge.gallery.ui.common.getTaskIconColor
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.bodyLargeNarrow
@@ -230,8 +228,6 @@ fun MessageInputText(
         .getBoolean("voice_reply_enabled", false)
     )
   }
-  val webSearchEnabled by WebSearchHelper.isEnabled.collectAsState()
-
   val updatePickedImages: (List<Bitmap>) -> Unit = { bitmaps ->
     val isAiCore = modelManagerUiState.selectedModel.runtimeType == RuntimeType.AICORE
     var limit = MAX_IMAGE_COUNT
@@ -581,7 +577,6 @@ fun MessageInputText(
                     OutlinedIconButton(
                       enabled = enableAddButton,
                       onClick = { showAddContentMenu = true },
-                      modifier = Modifier.size(44.dp),
                       colors =
                         IconButtonDefaults.iconButtonColors(
                           disabledContentColor =
@@ -601,7 +596,7 @@ fun MessageInputText(
                       Icon(
                         Icons.Outlined.Add,
                         contentDescription = stringResource(R.string.cd_add_content_icon),
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(24.dp),
                       )
                     }
 
@@ -747,7 +742,6 @@ fun MessageInputText(
                     OutlinedButton(
                       onClick = onSkillsClicked,
                       enabled = !inProgress && !isResettingSession && !modelInitializing,
-                      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                       Text(stringResource(R.string.skills))
                     }
@@ -764,8 +758,8 @@ fun MessageInputText(
                   ) {
                     Row(
                       verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(4.dp),
-                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                      horizontalArrangement = Arrangement.spacedBy(2.dp),
+                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                     ) {
                       // Mic (voice input / dictation).
                       val micActive = voiceInputActive || whisperUiState.isRecording
@@ -785,7 +779,7 @@ fun MessageInputText(
                       )
                       IconButton(
                         enabled = !inProgress && !isResettingSession,
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(32.dp),
                         onClick = {
                           if (micActive) {
                             onStopTts()
@@ -813,57 +807,13 @@ fun MessageInputText(
                       ) {
                         Box(
                           contentAlignment = Alignment.Center,
-                          modifier = Modifier.size(32.dp).clip(CircleShape).background(micBg),
+                          modifier = Modifier.size(26.dp).clip(CircleShape).background(micBg),
                         ) {
                           Icon(
                             Icons.Rounded.Mic,
                             contentDescription = "Voice input toggle",
                             tint = micTint,
-                            modifier = Modifier.size(21.dp),
-                          )
-                        }
-                      }
-
-                      // Web search toggle (compact Material 3 animated circle).
-                      val webSearchBg by animateColorAsState(
-                        targetValue =
-                          if (webSearchEnabled) MaterialTheme.colorScheme.primary
-                          else Color.Transparent,
-                        animationSpec = tween(durationMillis = 200),
-                        label = "web_search_bg",
-                      )
-                      val webSearchTint by animateColorAsState(
-                        targetValue =
-                          if (webSearchEnabled) MaterialTheme.colorScheme.onPrimary
-                          else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(durationMillis = 200),
-                        label = "web_search_tint",
-                      )
-                      val webSearchScale by animateFloatAsState(
-                        targetValue = if (webSearchEnabled) 1.0f else 0.92f,
-                        animationSpec = spring(
-                          dampingRatio = Spring.DampingRatioMediumBouncy,
-                          stiffness = Spring.StiffnessMedium,
-                        ),
-                        label = "web_search_scale",
-                      )
-                      IconButton(
-                        onClick = { WebSearchHelper.setEnabled(context, !webSearchEnabled) },
-                        modifier = Modifier.size(38.dp),
-                      ) {
-                        Box(
-                          contentAlignment = Alignment.Center,
-                          modifier =
-                            Modifier.size(32.dp)
-                              .scale(webSearchScale)
-                              .clip(CircleShape)
-                              .background(webSearchBg),
-                        ) {
-                          Icon(
-                            Icons.Rounded.Public,
-                            contentDescription = "Web search toggle",
-                            tint = webSearchTint,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                           )
                         }
                       }
@@ -884,7 +834,7 @@ fun MessageInputText(
                         label = "speaker_tint",
                       )
                       IconButton(
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(32.dp),
                         onClick = {
                           val next = !voiceReplyEnabled
                           if (!next) {
@@ -900,14 +850,14 @@ fun MessageInputText(
                       ) {
                         Box(
                           contentAlignment = Alignment.Center,
-                          modifier = Modifier.size(32.dp).clip(CircleShape).background(speakerBg),
+                          modifier = Modifier.size(26.dp).clip(CircleShape).background(speakerBg),
                         ) {
                           Icon(
                             if (voiceReplyEnabled) Icons.AutoMirrored.Rounded.VolumeUp
                             else Icons.AutoMirrored.Rounded.VolumeOff,
                             contentDescription = "Voice reply toggle",
                             tint = speakerTint,
-                            modifier = Modifier.size(21.dp),
+                            modifier = Modifier.size(18.dp),
                           )
                         }
                       }
@@ -930,7 +880,7 @@ fun MessageInputText(
                         )
                         IconButton(
                           enabled = !inProgress && !isResettingSession,
-                          modifier = Modifier.size(38.dp),
+                          modifier = Modifier.size(32.dp),
                           onClick = {
                             when (PackageManager.PERMISSION_GRANTED) {
                               ContextCompat.checkSelfPermission(
@@ -946,13 +896,13 @@ fun MessageInputText(
                         ) {
                           Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(32.dp).clip(CircleShape).background(cameraBg),
+                            modifier = Modifier.size(26.dp).clip(CircleShape).background(cameraBg),
                           ) {
                             Icon(
                               Icons.Rounded.Videocam,
                               contentDescription = "Live camera mode",
                               tint = cameraTint,
-                              modifier = Modifier.size(21.dp),
+                              modifier = Modifier.size(18.dp),
                             )
                           }
                         }
@@ -965,7 +915,6 @@ fun MessageInputText(
                     if (!modelInitializing && !modelPreparing) {
                       IconButton(
                         onClick = onStopButtonClicked,
-                        modifier = Modifier.size(44.dp),
                         colors =
                           IconButtonDefaults.iconButtonColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer
@@ -975,7 +924,6 @@ fun MessageInputText(
                           Icons.Rounded.Stop,
                           contentDescription = stringResource(R.string.cd_stop_icon),
                           tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                          modifier = Modifier.size(24.dp),
                         )
                       }
                     }
@@ -988,7 +936,6 @@ fun MessageInputText(
                         (curMessage.isNotEmpty() || pickedAudioClips.isNotEmpty() || pendingDocument != null)
                     IconButton(
                       enabled = canSend,
-                      modifier = Modifier.size(44.dp),
                       onClick = {
                         val baseMessage = curMessage.trim()
                         val doc = pendingDocument
@@ -1014,7 +961,7 @@ fun MessageInputText(
                       Icon(
                         Icons.AutoMirrored.Rounded.Send,
                         contentDescription = stringResource(R.string.cd_send_prompt_icon),
-                        modifier = Modifier.size(24.dp).offset(x = 2.dp),
+                        modifier = Modifier.offset(x = 2.dp),
                         tint =
                           if (canSend) MaterialTheme.colorScheme.onSurface
                           else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),

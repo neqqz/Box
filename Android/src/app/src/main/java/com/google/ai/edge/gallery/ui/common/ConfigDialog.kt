@@ -917,8 +917,9 @@ fun loadModelSystemPrompt(context: Context, modelName: String): String {
 
 fun applyModelAccelerators(model: Model, newAccelerators: List<Accelerator>) {
   if (newAccelerators.isEmpty()) return
-  model.accelerators = newAccelerators
-  val labels = newAccelerators.map { it.label }
+  val sorted = newAccelerators.sortedBy { it.ordinal }
+  model.accelerators = sorted
+  val labels = sorted.map { it.label }
   model.configs = model.configs.map { cfg ->
     if (cfg is SegmentedButtonConfig && cfg.key == ConfigKeys.ACCELERATOR) {
       val current = model.configValues[cfg.key.label]?.toString()

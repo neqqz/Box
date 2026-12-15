@@ -269,7 +269,7 @@ fun createLlmChatConfigs(
         SegmentedButtonConfig(
           key = ConfigKeys.ACCELERATOR,
           defaultValue = accelerators[0].label,
-          options = accelerators.map { it.label },
+          options = accelerators.sortedBy { it.ordinal }.map { it.label },
         ),
       )
       .toMutableList()
@@ -301,7 +301,7 @@ fun createLlmChatConfigsForNpuModel(
       SegmentedButtonConfig(
         key = ConfigKeys.ACCELERATOR,
         defaultValue = accelerators[0].label,
-        options = accelerators.map { it.label },
+        options = accelerators.sortedBy { it.ordinal }.map { it.label },
       ),
     )
   if (supportSpeculativeDecoding) {
@@ -342,7 +342,7 @@ fun createAICoreConfigs(
     SegmentedButtonConfig(
       key = ConfigKeys.ACCELERATOR,
       defaultValue = accelerators[0].label,
-      options = accelerators.map { it.label },
+      options = accelerators.sortedBy { it.ordinal }.map { it.label },
     ),
   )
 }

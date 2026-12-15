@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -104,6 +105,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.ai.edge.gallery.BuildConfig
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.runtime.WebSearchHelper
 import com.google.ai.edge.gallery.proto.Theme
 import com.google.ai.edge.gallery.security.BiometricEncryptionManager
 import com.google.ai.edge.gallery.security.McpSettings
@@ -1018,6 +1020,28 @@ private fun ChatVoicePrefsSection(context: Context) {
     PrefSwitchRow(prefs, "haptic_on_send", false, "Haptic feedback on send", "Vibrate briefly when a message is sent.")
     PrefSwitchRow(prefs, "confirm_before_clear", true, "Confirm before clearing chat", "Show a confirmation dialog before the reset button clears the conversation.")
     PrefSwitchRow(prefs, "auto_collapse_thinking", true, "Auto-collapse thinking blocks", "Automatically collapse the model's reasoning block when generation finishes.")
+    val webSearchEnabled by WebSearchHelper.isEnabled.collectAsState()
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .clickable { WebSearchHelper.setEnabled(context, !webSearchEnabled) }
+          .padding(vertical = 2.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+        Text("Web search", style = MaterialTheme.typography.titleSmall)
+        Text(
+          "Allow the model to search DuckDuckGo and fetch web pages when up-to-date facts are needed.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Switch(
+        checked = webSearchEnabled,
+        onCheckedChange = { WebSearchHelper.setEnabled(context, it) },
+      )
+    }
   }
 }
 
