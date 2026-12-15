@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.google.ai.edge.gallery.data.ModelDownloadStatusType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
@@ -64,7 +67,7 @@ fun ModelPicker(
 ) {
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
 
-  Column(modifier = Modifier.padding(bottom = 8.dp)) {
+  Column(modifier = Modifier.padding(bottom = 8.dp).verticalScroll(rememberScrollState())) {
     // Title
     Row(
       modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 4.dp),
@@ -73,7 +76,7 @@ fun ModelPicker(
     ) {
       Icon(
         task.icon ?: ImageVector.vectorResource(task.iconVectorResourceId!!),
-        tint = getTaskIconColor(task = task),
+        tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier.size(16.dp),
         contentDescription = null,
       )
@@ -81,12 +84,17 @@ fun ModelPicker(
         "${task.label} models",
         modifier = Modifier.fillMaxWidth(),
         style = MaterialTheme.typography.titleMedium,
-        color = getTaskIconColor(task = task),
+        color = MaterialTheme.colorScheme.primary,
       )
     }
 
     // Model list.
-    for (model in task.models) {
+    val sortedModels =
+      task.models.sortedBy {
+        if (modelManagerUiState.modelDownloadStatus[it.name]?.status ==
+          ModelDownloadStatusType.SUCCEEDED) 0 else 1
+      }
+    for (model in sortedModels) {
       val selected = model.name == modelManagerUiState.selectedModel.name
       Row(
         verticalAlignment = Alignment.CenterVertically,
