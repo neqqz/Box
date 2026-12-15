@@ -6,7 +6,6 @@
 #include <sstream>
 #include <cmath>
 #include <algorithm>
-#include <vector>
 
 #define TAG "[offlineLLM-Cpp]"
 #define LOGi(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -42,57 +41,10 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         ggml_backend_load_all();
     }
 
-    const char* preferBackend = getenv("BOX_PREFER_BACKEND");
-    bool wantHtp = preferBackend != nullptr && strcmp(preferBackend, "HTP") == 0;
-    std::vector<ggml_backend_dev_t> htpDevices;
-    std::vector<ggml_backend_dev_t> validNonHtpDevices;
-    bool hasNullDevice = false;
-
-    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
-        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
-        if (dev == nullptr) {
-            hasNullDevice = true;
-            LOGe("backend device[%zu] is null (backend failed to initialize)", i);
-            continue;
-        }
-        ggml_backend_reg_t reg = ggml_backend_dev_backend_reg(dev);
-        const char* regName = reg ? ggml_backend_reg_name(reg) : "";
-        const char* devName = ggml_backend_dev_name(dev);
-        LOGi("backend device[%zu]: reg=%s name=%s", i, regName ? regName : "", devName ? devName : "");
-        if (regName != nullptr && strcmp(regName, "HTP") == 0) {
-            htpDevices.push_back(dev);
-        } else {
-            validNonHtpDevices.push_back(dev);
-        }
-    }
-
     llama_model_params model_params = llama_model_default_params();
     model_params.use_mmap = useMmap;
     model_params.use_mlock = useMlock;
     model_params.n_gpu_layers = nGpuLayers;
-    std::vector<ggml_backend_dev_t> selectedDevices;
-    if (wantHtp) {
-        if (htpDevices.empty()) {
-            LOGe("Hexagon NPU (HTP) requested, but no HTP backend device was initialized");
-            throw std::runtime_error("Hexagon NPU (HTP) device unavailable on this device");
-        }
-        selectedDevices = htpDevices;
-        // Include CPU fallback devices after HTP if available.
-        for (auto* d : validNonHtpDevices) {
-            ggml_backend_reg_t reg = ggml_backend_dev_backend_reg(d);
-            const char* regName = reg ? ggml_backend_reg_name(reg) : "";
-            if (regName != nullptr && strcmp(regName, "CPU") == 0) {
-                selectedDevices.push_back(d);
-            }
-        }
-    } else if (hasNullDevice && !validNonHtpDevices.empty()) {
-        // Filter out null devices left by failed HTP init so llama_model_load_from_file doesn't abort.
-        selectedDevices = validNonHtpDevices;
-    }
-    if (!selectedDevices.empty()) {
-        selectedDevices.push_back(nullptr);
-        model_params.devices = selectedDevices.data();
-    }
     _model = llama_model_load_from_file(model_path, model_params);
     if (!_model) {
         LOGe("failed to load model from %s", model_path);
@@ -119,20 +71,16 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     }
 
     if (enableSpeculativeDecoding) {
-        if (llama_model_is_recurrent(_model) || !common_speculative_is_compat(_ctx)) {
-            LOGi("Self-speculative decoding skipped: model/context does not support partial sequence removal");
-        } else {
-            _specParams = common_params_speculative{};
-            _specParams.type = COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE;
-            _specParams.n_max = 6;
-            _specParams.n_min = 0;
-            _specParams.ngram_size_n = 8;
-            _specParams.ngram_size_m = 32;
-            _specParams.ngram_min_hits = 1;
-            _spec = common_speculative_init(_specParams, _ctx);
-            if (_spec) {
-                LOGi("Self-speculative decoding (ngram-simple) initialized");
-            }
+        _specParams = common_params_speculative{};
+        _specParams.type = COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE;
+        _specParams.n_max = 6;
+        _specParams.n_min = 0;
+        _specParams.ngram_size_n = 8;
+        _specParams.ngram_size_m = 32;
+        _specParams.ngram_min_hits = 1;
+        _spec = common_speculative_init(_specParams, _ctx);
+        if (_spec) {
+            LOGi("Self-speculative decoding (ngram-simple) initialized");
         }
     }
 
@@ -238,7 +186,6 @@ LLMInference::prewarmHistory() {
         }
     }
     _historyTokens = tokens;
-    _kvTokens = tokens;
     _nCtxUsed = (int)tokens.size();
     LOGi("prewarmHistory() warmed %d tokens", _nCtxUsed);
 }
@@ -257,7 +204,6 @@ LLMInference::resetConversation() {
     }
     _promptTokens.clear();
     _historyTokens.clear();
-    _kvTokens.clear();
     _pendingTokens.clear();
     _response.clear();
     _cacheResponseTokens.clear();
@@ -290,10 +236,9 @@ LLMInference::startCompletion(const char *query) {
     _response.clear();
     _cacheResponseTokens.clear();
     
-    std::vector<llama_token> fullTokens;
     std::string queryString(query);
     if (queryString.find("<turn|") != std::string::npos || queryString.find("<start_of_turn>") != std::string::npos) {
-         fullTokens = common_tokenize(llama_model_get_vocab(_model), queryString, true, true);
+         _promptTokens = common_tokenize(llama_model_get_vocab(_model), queryString, true, true);
     } else {
         addChatMessage(query, "user");
 
@@ -325,51 +270,15 @@ LLMInference::startCompletion(const char *query) {
             }
             fallback << _assistantRole << ":";
             std::string prompt = fallback.str();
-            fullTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
+            _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
         } else {
             std::string prompt(_formattedMessages.begin(), _formattedMessages.begin() + new_len);
-            fullTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
+            _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
         }
-    }
-
-    size_t commonPrefix = 0;
-    while (commonPrefix < _kvTokens.size() && commonPrefix < fullTokens.size() &&
-           _kvTokens[commonPrefix] == fullTokens[commonPrefix]) {
-        commonPrefix++;
-    }
-
-    llama_memory_t mem = llama_get_memory(_ctx);
-    if (commonPrefix < _kvTokens.size()) {
-        bool trimmed = false;
-        if (!llama_model_is_recurrent(_model) && commonPrefix > 0) {
-            trimmed = llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(commonPrefix), -1);
-        }
-        if (!trimmed) {
-            llama_memory_clear(mem, true);
-            commonPrefix = 0;
-        }
-        _kvTokens.resize(commonPrefix);
-    }
-
-    if (commonPrefix == fullTokens.size() && commonPrefix > 0) {
-        size_t keep = commonPrefix - 1;
-        bool trimmed = !llama_model_is_recurrent(_model) && keep > 0 &&
-            llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(keep), -1);
-        if (!trimmed) {
-            llama_memory_clear(mem, true);
-            keep = 0;
-        }
-        _kvTokens.resize(keep);
-        commonPrefix = keep;
-    }
-
-    _promptTokens.assign(fullTokens.begin() + commonPrefix, fullTokens.end());
-    if (_sampler != nullptr) {
-        llama_sampler_reset(_sampler);
     }
 
     _pendingTokens.clear();
-    _historyTokens = fullTokens;
+    _historyTokens = _promptTokens;
     if (_spec != nullptr) {
         common_speculative_begin(_spec, _historyTokens);
     }
@@ -485,9 +394,6 @@ LLMInference::completionLoop() {
                 throw std::runtime_error("llama_decode() failed");
             }
         }
-        if (_batch->token != nullptr && _batch->n_tokens > 0) {
-            _kvTokens.insert(_kvTokens.end(), _batch->token, _batch->token + _batch->n_tokens);
-        }
 
         llama_token id_tgt = llama_sampler_sample(_sampler, _ctx, -1);
         const llama_vocab *vocab = llama_model_get_vocab(_model);
@@ -536,11 +442,6 @@ LLMInference::completionLoop() {
                     llama_pos pos_keep_end = pos_base + 1 + static_cast<llama_pos>(n_accepted);
                     llama_memory_seq_rm(llama_get_memory(_ctx), 0, pos_keep_end, -1);
                     common_speculative_accept(_spec, n_accepted);
-
-                    _kvTokens.push_back(id_tgt);
-                    for (uint16_t i = 0; i < n_accepted; ++i) {
-                        _kvTokens.push_back(draft[i]);
-                    }
 
                     _pendingTokens.push_back(next_tok);
                     _historyTokens.push_back(next_tok);
