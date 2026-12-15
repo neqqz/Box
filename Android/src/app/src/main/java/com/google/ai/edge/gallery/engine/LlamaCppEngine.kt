@@ -61,6 +61,9 @@ class LlamaCppEngine {
         instance.loadBackends(nativeLibDir)
     }
 
+    fun useCustomVulkanDriver(hookLibDir: String, driverDir: String, driverName: String): String =
+        instance.useCustomVulkanDriver(hookLibDir, driverDir, driverName)
+
     fun getGpuDeviceInfo(): String = instance.getGpuDeviceInfo()
 
     fun loadModel(

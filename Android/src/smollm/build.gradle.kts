@@ -32,6 +32,10 @@ android {
                 if (!vulkanHeadersDir.isNullOrBlank()) {
                     arguments += "-DGGML_VULKAN=ON"
                     arguments += "-DVulkan_INCLUDE_DIR=$vulkanHeadersDir/include"
+                    // Match APK 3.5.8: these shader variants were stripped at build time.
+                    arguments += "-DGGML_VULKAN_COOPMAT_GLSLC_SUPPORT=OFF"
+                    arguments += "-DGGML_VULKAN_COOPMAT2_GLSLC_SUPPORT=OFF"
+                    arguments += "-DGGML_VULKAN_INTEGER_DOT_GLSLC_SUPPORT=OFF"
                     val hostTag = when {
                         System.getProperty("os.name").lowercase().contains("mac") -> "darwin-x86_64"
                         System.getProperty("os.name").lowercase().contains("win") -> "windows-x86_64"

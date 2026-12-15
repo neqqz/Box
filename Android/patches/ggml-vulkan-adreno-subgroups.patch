@@ -1,0 +1,35 @@
+diff --git a/ggml/src/ggml-vulkan/CMakeLists.txt b/ggml/src/ggml-vulkan/CMakeLists.txt
+index 715a263..6c3f244 100644
+--- a/ggml/src/ggml-vulkan/CMakeLists.txt
++++ b/ggml/src/ggml-vulkan/CMakeLists.txt
+@@ -31,6 +31,11 @@ endfunction()
+ #  TEST_SHADER_FILE - Path to the test shader file
+ #  RESULT_VARIABLE - Name of the variable to set (ON/OFF) based on test result
+ function(test_shader_extension_support EXTENSION_NAME TEST_SHADER_FILE RESULT_VARIABLE)
++    if (DEFINED ${RESULT_VARIABLE} AND NOT ${RESULT_VARIABLE})
++        message(STATUS "${EXTENSION_NAME} disabled via ${RESULT_VARIABLE}=OFF")
++        set(${RESULT_VARIABLE} OFF PARENT_SCOPE)
++        return()
++    endif()
+     execute_process(
+         COMMAND ${Vulkan_GLSLC_EXECUTABLE} -o - -fshader-stage=compute --target-env=vulkan1.3 "${TEST_SHADER_FILE}"
+         OUTPUT_VARIABLE glslc_output
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 702a249..36e929b 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -3254,8 +3254,12 @@ static void ggml_vk_load_shaders(vk_device& device) {
+     const uint32_t mul_mat_subgroup_size_16 = std::max(mul_mat_subgroup_size, 16u);
+     const uint32_t mul_mat_subgroup_size_32 = std::max(mul_mat_subgroup_size, 32u);
+ 
+-    const bool subgroup_min_size_16 = (!device->subgroup_size_control && device->subgroup_size >= 16) ||
+-                                      (device->subgroup_size_control && device->subgroup_max_size >= 16);
++    // Adreno 710 fails to link the subgroup16 q_K matvec shader (NULL pipeline -> SIGSEGV on bind).
++    // Disable only subgroup16; normal subgroup variants stay enabled to keep GPU fast.
++    const bool is_adreno = (device->vendor_id == VK_VENDOR_ID_QUALCOMM && device->driver_id != vk::DriverId::eMesaTurnip);
++    const bool subgroup_min_size_16 = !is_adreno &&
++                                      ((!device->subgroup_size_control && device->subgroup_size >= 16) ||
++                                       (device->subgroup_size_control && device->subgroup_max_size >= 16));
+ 
+     // mulmat
+     std::vector<uint32_t> l_warptile, m_warptile, s_warptile,

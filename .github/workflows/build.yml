@@ -6,12 +6,26 @@ on:
     branches: [main, "ci/**", "feat/**"]
 
 jobs:
+  turnip:
+    uses: ./.github/workflows/turnip.yml
+
   build:
+    needs: turnip
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: turnip-26.3.2
+          path: turnip-out
+
+      - name: Bundle Turnip driver into assets
+        run: |
+          mkdir -p Android/src/app/src/main/assets/turnip
+          cp turnip-out/out/libvulkan_freedreno.so Android/src/app/src/main/assets/turnip/
 
       - uses: actions/setup-java@v4
         with:
@@ -33,6 +47,18 @@ jobs:
           cmake -S "$RUNNER_TEMP/spirv-headers-src" -B "$RUNNER_TEMP/spirv-headers-build" -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/spirv-headers"
           cmake --install "$RUNNER_TEMP/spirv-headers-build"
           echo "SPIRV_HEADERS_DIR=$RUNNER_TEMP/spirv-headers" >> "$GITHUB_ENV"
+
+      - name: Apply Adreno Vulkan shader patch
+        working-directory: Android/src/llama.cpp
+        run: |
+          git apply ../../patches/ggml-vulkan-adreno-subgroups.patch
+          git apply ../../patches/ggml-vulkan-adreno-kquant-mmv.patch
+          git apply ../../patches/ggml-vulkan-adreno-no-fused-gdn.patch
+          git apply ../../patches/ggml-vulkan-adreno-no-subgroup-ops.patch
+          git apply ../../patches/ggml-vulkan-adreno-no-idp.patch
+          git apply ../../patches/ggml-vulkan-adreno-flash-attn.patch
+          git apply ../../patches/ggml-vulkan-adreno-unpack8.patch
+          git apply ../../patches/ggml-vulkan-box-proc-addr.patch
 
       - name: Configure release signing if secrets are present
         env:

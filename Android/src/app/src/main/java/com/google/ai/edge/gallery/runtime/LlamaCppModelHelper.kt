@@ -73,6 +73,9 @@ object LlamaCppModelHelper : LlmModelHelper {
         val modelPath = model.getPath(context = context)
         val engine = LlamaCppEngine()
         engines[model.name] = engine
+        applyVulkanEnvOverrides(context)
+        // Turnip is the default Vulkan driver for GPU runs; BOX_VK_DRIVER=system (vk_env.txt) switches back to Qualcomm's.
+        if (nGpuLayers > 0 && System.getenv("BOX_VK_DRIVER") != "system") setupTurnipDriver(context, engine)
         engine.loadBackends(context.applicationInfo.nativeLibraryDir)
         val gpuDevice = if (nGpuLayers > 0) engine.getGpuDeviceInfo() else ""
         Log.d(
@@ -194,5 +197,49 @@ object LlamaCppModelHelper : LlmModelHelper {
                 onError(e.message ?: "Inference error")
             }
         )
+    }
+}
+
+// Debug aid: KEY=VALUE lines in <external files dir>/vk_env.txt (e.g. GGML_VK_DISABLE_MMVQ=1) are set before
+// ggml-vulkan initialises; they override the native defaults. Takes effect after an app restart.
+private fun applyVulkanEnvOverrides(context: Context) {
+    try {
+        val f = java.io.File(context.getExternalFilesDir(null), "vk_env.txt")
+        Log.w("VkEnv", "looking for ${f.absolutePath} exists=${f.exists()}")
+        if (!f.exists()) return
+        f.readLines().map { it.trim() }.filter { it.contains('=') && !it.startsWith("#") }.forEach {
+            val (k, v) = it.split('=', limit = 2)
+            android.system.Os.setenv(k.trim(), v.trim(), true)
+            Log.w("VkEnv", "set ${k.trim()}=${v.trim()}")
+        }
+    } catch (e: Exception) {
+        Log.w("VkEnv", "vk_env.txt ignored: $e")
+    }
+}
+
+private const val TURNIP_SO = "libvulkan_freedreno.so"
+
+// Copies the bundled Turnip build into the app's private files dir and loads it through libadrenotools.
+// On failure it logs (tag "Turnip") and the system Vulkan driver is used instead.
+private fun setupTurnipDriver(context: Context, engine: LlamaCppEngine) {
+    try {
+        val dir = java.io.File(context.filesDir, "turnip").apply { mkdirs() }
+        val out = java.io.File(dir, TURNIP_SO)
+        val bundled = try { context.assets.open("turnip/$TURNIP_SO") } catch (_: java.io.FileNotFoundException) { null }
+        if (bundled == null) {
+            Log.w("Turnip", "no bundled Turnip driver in this build, using the system Vulkan driver")
+            return
+        }
+        bundled.use { input ->
+            val tmp = java.io.File(dir, "$TURNIP_SO.tmp")
+            tmp.outputStream().use { input.copyTo(it) }
+            if (!out.exists() || out.length() != tmp.length()) tmp.renameTo(out) else tmp.delete()
+        }
+        out.setReadOnly()
+        val err = engine.useCustomVulkanDriver(context.applicationInfo.nativeLibraryDir, dir.absolutePath + "/", TURNIP_SO)
+        if (err.isEmpty()) Log.w("Turnip", "using Turnip from ${out.absolutePath}")
+        else Log.e("Turnip", "Turnip not loaded ($err), using the system Vulkan driver")
+    } catch (e: Exception) {
+        Log.e("Turnip", "Turnip setup failed, using the system Vulkan driver", e)
     }
 }

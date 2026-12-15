@@ -1,8 +1,75 @@
+#include <cstdlib>
+#include <string>
 #include "LLMInference.h"
 #include <jni.h>
+#include <android/log.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <dlfcn.h>
+#include <adrenotools/driver.h>
+
+// ggml-vulkan reports pipeline failures only via stderr (std::cerr), which Android drops.
+// Pipe fd 2 into logcat (tag "ggml") so driver errors are visible.
+static void* stderrToLogcat(void* arg) {
+    int fd = (int)(intptr_t)arg;
+    char buf[1024];
+    ssize_t n;
+    while ((n = read(fd, buf, sizeof(buf) - 1)) > 0) {
+        buf[n] = 0;
+        __android_log_write(ANDROID_LOG_WARN, "ggml", buf);
+    }
+    return nullptr;
+}
+
+static void redirectStderrOnce() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    int fds[2];
+    if (pipe(fds) != 0) return;
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    dup2(fds[1], STDERR_FILENO);
+    close(fds[1]);
+    pthread_t t;
+    if (pthread_create(&t, nullptr, stderrToLogcat, (void*)(intptr_t)fds[0]) == 0) pthread_detach(t);
+}
+
+// Loads a custom Vulkan driver (e.g. Turnip) and hands its vkGetInstanceProcAddr to ggml-vulkan.
+// Returns "" on success, otherwise a short error description. Must run before initBackends.
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_jegly_offlineLLM_smollm_SmolLM_setupCustomVulkanDriver(JNIEnv* env, jobject thiz, jstring hookDir,
+                                                                jstring driverDir, jstring driverName) {
+    const char* hook = env->GetStringUTFChars(hookDir, nullptr);
+    const char* dir = env->GetStringUTFChars(driverDir, nullptr);
+    const char* name = env->GetStringUTFChars(driverName, nullptr);
+    std::string err;
+    void* handle = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hook, dir, name,
+                                              nullptr, nullptr);
+    if (handle == nullptr) {
+        err = "adrenotools_open_libvulkan returned null";
+    } else {
+        void* gipa = dlsym(handle, "vkGetInstanceProcAddr");
+        if (gipa == nullptr) {
+            err = "vkGetInstanceProcAddr not found in custom libvulkan";
+        } else {
+            char buf[32];
+            snprintf(buf, sizeof(buf), "%llx", (unsigned long long)(uintptr_t)gipa);
+            setenv("GGML_VK_PROC_ADDR", buf, 1);
+        }
+    }
+    env->ReleaseStringUTFChars(hookDir, hook);
+    env->ReleaseStringUTFChars(driverDir, dir);
+    env->ReleaseStringUTFChars(driverName, name);
+    return env->NewStringUTF(err.c_str());
+}
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, jstring nativeLibDir) {
+    // RMS_NORM_MUL_ROPE fusion gives NaN/garbage on Adreno 710 (test-backend-ops); the other shader bugs are patched in ggml.
+    // Anything else can be switched via files/vk_env.txt (KEY=VALUE per line).
+    // Only for the Qualcomm driver: with Turnip loaded (GGML_VK_PROC_ADDR set) fusion stays on.
+    if (getenv("GGML_VK_PROC_ADDR") == nullptr) setenv("GGML_VK_DISABLE_FUSION", "1", 0);
+    redirectStderrOnce();
     if (nativeLibDir == nullptr) {
         ggml_backend_load_all();
         return;
