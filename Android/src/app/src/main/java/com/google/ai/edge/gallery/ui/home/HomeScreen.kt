@@ -128,6 +128,7 @@ import com.google.ai.edge.gallery.ui.common.RevealingText
 import com.google.ai.edge.gallery.ui.common.SwipingText
 import com.google.ai.edge.gallery.ui.common.TaskIcon
 import com.google.ai.edge.gallery.ui.common.buildTrackableUrlAnnotatedString
+import com.google.ai.edge.gallery.ui.common.centerRadialGradientBackground
 import com.google.ai.edge.gallery.ui.common.rememberDelayedAnimationProgress
 import com.google.ai.edge.gallery.ui.common.tos.AppTosDialog
 import com.google.ai.edge.gallery.ui.common.tos.TosViewModel
@@ -342,23 +343,6 @@ fun HomeScreen(
         },
         gesturesEnabled = drawerState.isOpen,
       ) {
-        val homeBgBrush =
-          Brush.verticalGradient(
-            colors =
-              listOf(
-                androidx.compose.ui.graphics.lerp(
-                  MaterialTheme.colorScheme.surface,
-                  MaterialTheme.colorScheme.primary,
-                  0.14f,
-                ),
-                androidx.compose.ui.graphics.lerp(
-                  MaterialTheme.colorScheme.surface,
-                  MaterialTheme.colorScheme.primary,
-                  0.05f,
-                ),
-                MaterialTheme.colorScheme.background,
-              )
-          )
         Scaffold(
           containerColor = Color.Transparent,
           topBar = {
@@ -396,7 +380,7 @@ fun HomeScreen(
           // Outer box for coloring the background edge to edge.
           Box(
             contentAlignment = Alignment.TopCenter,
-            modifier = Modifier.fillMaxSize().background(homeBgBrush),
+            modifier = Modifier.fillMaxSize().centerRadialGradientBackground(),
           ) {
             var selectedCategoryIndex by remember { mutableIntStateOf(0) }
             val pagerState = rememberPagerState(pageCount = { sortedCategories.size })

@@ -16,6 +16,8 @@
 
 package com.google.ai.edge.gallery.ui.modelmanager
 
+import com.google.ai.edge.gallery.ui.common.centerRadialGradientBackground
+
 // import androidx.compose.ui.tooling.preview.Preview
 // import com.google.ai.edge.gallery.ui.preview.PreviewModelManagerViewModel
 // import com.google.ai.edge.gallery.ui.preview.TASK_TEST1
@@ -78,16 +80,6 @@ fun ModelManager(
   // Handle system's edge swipe.
   BackHandler { navigateUp() }
 
-  val bgBrush =
-    Brush.verticalGradient(
-      colors =
-        listOf(
-          lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.14f),
-          lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.05f),
-          MaterialTheme.colorScheme.background,
-        )
-    )
-
   Scaffold(
     modifier = modifier,
     containerColor = Color.Transparent,
@@ -98,7 +90,7 @@ fun ModelManager(
       )
     },
   ) { innerPadding ->
-    Box(modifier = Modifier.fillMaxSize().background(bgBrush)) {
+    Box(modifier = Modifier.fillMaxSize().centerRadialGradientBackground()) {
       ModelList(
         task = task,
         modelManagerViewModel = viewModel,

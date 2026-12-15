@@ -94,6 +94,7 @@ import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.proto.ImportedModel
 import com.google.ai.edge.gallery.ui.common.TaskIcon
+import com.google.ai.edge.gallery.ui.common.centerRadialGradientBackground
 import com.google.ai.edge.gallery.ui.common.modelitem.ModelItem
 import com.google.ai.edge.gallery.ui.theme.PressStart2PFontFamily
 import kotlin.text.endsWith
@@ -201,16 +202,6 @@ fun GlobalModelManager(
   // Handle system's edge swipe.
   BackHandler { navigateUp() }
 
-  val bgBrush =
-    Brush.verticalGradient(
-      colors =
-        listOf(
-          lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.14f),
-          lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.05f),
-          MaterialTheme.colorScheme.background,
-        )
-    )
-
   Scaffold(
     modifier = modifier,
     containerColor = Color.Transparent,
@@ -263,7 +254,7 @@ fun GlobalModelManager(
       }
     },
   ) { innerPadding ->
-    Box(modifier = Modifier.fillMaxSize().background(bgBrush)) {
+    Box(modifier = Modifier.fillMaxSize().centerRadialGradientBackground()) {
       LazyColumn(
         modifier =
           Modifier.fillMaxWidth()

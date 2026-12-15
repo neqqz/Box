@@ -31,8 +31,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -788,7 +790,7 @@ private fun AppFontPickerSection(context: Context) {
 
   Column(
     modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Text(
       "Font",
@@ -816,7 +818,7 @@ private fun AreaFontPickersSection(context: Context) {
 
   Column(
     modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Text(
       "Chat font",
@@ -894,7 +896,7 @@ private fun LanguageSwitcherSection(context: Context) {
 
   Column(
     modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Text(
       "Language",
@@ -1046,7 +1048,7 @@ private fun DownloadsUpdatesSection(context: Context) {
   var wifiOnly by remember { mutableStateOf(prefs.getBoolean("downloads_wifi_only", false)) }
   var autoUpdate by remember { mutableStateOf(prefs.getBoolean("auto_update_check", true)) }
 
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -1119,7 +1121,7 @@ private fun BoxAssistSettingsSection(context: Context) {
     }
   }
 
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(
       "Spoken camera assistance for blind and low-vision users. Applied next time you open Box Assist.",
       style = MaterialTheme.typography.labelSmall,
@@ -1221,7 +1223,7 @@ private fun BoxAssistSettingsSection(context: Context) {
 private fun GgufSettingsSection(context: Context) {
   val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
 
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(
       "Engine options for imported GGUF models (llama.cpp). Applied the next time a GGUF model loads. LiteRT models are not affected.",
       style = MaterialTheme.typography.labelSmall,
@@ -1321,6 +1323,8 @@ private fun DropdownPicker(
       options.forEachIndexed { index, text ->
         DropdownMenuItem(
           text = { Text(text, style = MaterialTheme.typography.bodySmall) },
+          modifier = Modifier.heightIn(min = 34.dp),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
           onClick = {
             onSelect(index)
             expanded = false

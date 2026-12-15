@@ -39,7 +39,7 @@ import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.ModelDownloadStatus
 import com.google.ai.edge.gallery.data.ModelDownloadStatusType
 import com.google.ai.edge.gallery.data.Task
-import com.google.ai.edge.gallery.ui.common.getTaskBgGradientColors
+import com.google.ai.edge.gallery.ui.common.lightMaterial3CheckColor
 import com.google.ai.edge.gallery.ui.theme.customColors
 
 /** Composable function to display an icon representing the download status of a model. */
@@ -55,12 +55,7 @@ fun StatusIcon(
     horizontalArrangement = Arrangement.Center,
     modifier = modifier,
   ) {
-    val downloadedColor =
-      if (task != null) {
-        getTaskBgGradientColors(task = task)[1]
-      } else {
-        MaterialTheme.colorScheme.primary
-      }
+    val downloadedColor = lightMaterial3CheckColor()
     if (model.localFileRelativeDirPathOverride.isNotEmpty() || (model.localModelFilePathOverride.isNotEmpty() && model.url.isEmpty())) {
       Icon(
         Icons.Rounded.CheckCircle,

@@ -68,6 +68,8 @@ import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.MODEL_INFO_ICON_SIZE
+import com.google.ai.edge.gallery.ui.common.centerRadialGradientBackground
+import com.google.ai.edge.gallery.ui.common.lightMaterial3CheckColor
 import com.google.ai.edge.gallery.ui.common.modelitem.StatusIcon
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
@@ -117,7 +119,7 @@ fun ModelPickerChip(
           if (modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZED) {
             Icon(
               Icons.Rounded.CheckCircle,
-              tint = getTaskBgGradientColors(task = task)[1],
+              tint = lightMaterial3CheckColor(),
               contentDescription = stringResource(R.string.cd_done_icon),
               modifier = Modifier.size(MODEL_INFO_ICON_SIZE),
             )
@@ -166,22 +168,13 @@ fun ModelPickerChip(
   val curModelPickerModel = modelPickerModel
   if (showModelPicker && curModelPickerModel != null) {
     val sheetTopColor =
-      lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.14f)
-    val sheetBgBrush =
-      Brush.verticalGradient(
-        colors =
-          listOf(
-            sheetTopColor,
-            lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.05f),
-            MaterialTheme.colorScheme.background,
-          )
-      )
+      lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.08f)
     ModalBottomSheet(
       onDismissRequest = { showModelPicker = false },
       sheetState = sheetState,
       containerColor = sheetTopColor,
     ) {
-      Box(modifier = Modifier.fillMaxWidth().background(sheetBgBrush)) {
+      Box(modifier = Modifier.fillMaxWidth().centerRadialGradientBackground()) {
         ModelPicker(
           task = task,
           modelManagerViewModel = modelManagerViewModel,
