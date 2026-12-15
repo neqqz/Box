@@ -258,9 +258,10 @@ open class LlmChatViewModelBase() : ChatViewModel() {
       val start = System.currentTimeMillis()
 
       try {
-        val webSearchActive = WebSearchHelper.isEnabled.value && input.isNotBlank()
+        val webSearchEnabled = WebSearchHelper.isEnabled.value && input.isNotBlank()
+        val autoNeedsSearch = webSearchEnabled && WebSearchHelper.needsWebSearch(input)
         val firstPassBuffer = StringBuilder()
-        var streamingDirect = !webSearchActive
+        var streamingDirect = !webSearchEnabled || autoNeedsSearch
         var searchTriggered = false
 
         val enableThinking =
@@ -280,6 +281,61 @@ open class LlmChatViewModelBase() : ChatViewModel() {
           setInProgress(false)
           setPreparing(false)
           onError(message)
+        }
+
+        suspend fun performWebSearchAndUpdatePanel(query: String): WebSearchHelper.SearchOutcome {
+          if (getLastMessage(model)?.type == ChatMessageType.LOADING) {
+            removeLastMessage(model)
+          }
+          updateCollapsableProgressPanelMessage(
+            model = model,
+            title = "Searching in Web...",
+            inProgress = true,
+            doneIcon = Icons.Rounded.Check,
+            addItemTitle = "Query",
+            addItemDescription = query,
+          )
+          val outcome = WebSearchHelper.searchWithStatus(query)
+          if (outcome.error != null) {
+            updateCollapsableProgressPanelMessage(
+              model = model,
+              title = "Web search failed (no internet)",
+              inProgress = false,
+              doneIcon = Icons.Rounded.ErrorOutline,
+              addItemTitle = "Error",
+              addItemDescription = outcome.error,
+            )
+            addLogMessageToLastCollapsableProgressPanel(
+              model = model,
+              logMessage = LogMessage(level = LogMessageLevel.Error, message = outcome.error),
+            )
+          } else {
+            val summaryItems = if (outcome.results.isEmpty()) {
+              listOf(ProgressPanelItem("Results", "No results found"))
+            } else {
+              outcome.results.mapIndexed { idx, r ->
+                ProgressPanelItem(
+                  title = "${idx + 1}. ${r.title}",
+                  description = "${r.snippet}\n${r.url}",
+                )
+              }
+            }
+            val curPanel = getLastMessageWithType(model, ChatMessageType.COLLAPSABLE_PROGRESS_PANEL)
+              as? ChatMessageCollapsableProgressPanel
+            replaceLastMessage(
+              model = model,
+              message = ChatMessageCollapsableProgressPanel(
+                title = "Searched the Web · ${outcome.results.size} results",
+                inProgress = false,
+                accelerator = accelerator,
+                doneIcon = Icons.Rounded.Check,
+                items = (curPanel?.items ?: listOf(ProgressPanelItem("Query", query))) + summaryItems,
+              ),
+              type = ChatMessageType.COLLAPSABLE_PROGRESS_PANEL,
+            )
+          }
+          addMessage(model = model, message = ChatMessageLoading(accelerator = accelerator))
+          return outcome
         }
 
         val streamChunkToUi: (String, Boolean, String?) -> Unit =
@@ -431,57 +487,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
                   val query = buf.substringAfter(":", "").substringBefore("]").trim()
                     .ifEmpty { input }
                   viewModelScope.launch(Dispatchers.Default) {
-                    if (getLastMessage(model)?.type == ChatMessageType.LOADING) {
-                      removeLastMessage(model)
-                    }
-                    updateCollapsableProgressPanelMessage(
-                      model = model,
-                      title = "Searching in Web...",
-                      inProgress = true,
-                      doneIcon = Icons.Rounded.Check,
-                      addItemTitle = "Query",
-                      addItemDescription = query,
-                    )
-                    val outcome = WebSearchHelper.searchWithStatus(query)
-                    if (outcome.error != null) {
-                      updateCollapsableProgressPanelMessage(
-                        model = model,
-                        title = "Web search failed (no internet)",
-                        inProgress = false,
-                        doneIcon = Icons.Rounded.ErrorOutline,
-                        addItemTitle = "Error",
-                        addItemDescription = outcome.error,
-                      )
-                      addLogMessageToLastCollapsableProgressPanel(
-                        model = model,
-                        logMessage = LogMessage(level = LogMessageLevel.Error, message = outcome.error),
-                      )
-                    } else {
-                      val summaryItems = if (outcome.results.isEmpty()) {
-                        listOf(ProgressPanelItem("Results", "No results found"))
-                      } else {
-                        outcome.results.mapIndexed { idx, r ->
-                          ProgressPanelItem(
-                            title = "${idx + 1}. ${r.title}",
-                            description = "${r.snippet}\n${r.url}",
-                          )
-                        }
-                      }
-                      val curPanel = getLastMessageWithType(model, ChatMessageType.COLLAPSABLE_PROGRESS_PANEL)
-                        as? ChatMessageCollapsableProgressPanel
-                      replaceLastMessage(
-                        model = model,
-                        message = ChatMessageCollapsableProgressPanel(
-                          title = "Searched the Web · ${outcome.results.size} results",
-                          inProgress = false,
-                          accelerator = accelerator,
-                          doneIcon = Icons.Rounded.Check,
-                          items = (curPanel?.items ?: listOf(ProgressPanelItem("Query", query))) + summaryItems,
-                        ),
-                        type = ChatMessageType.COLLAPSABLE_PROGRESS_PANEL,
-                      )
-                    }
-                    addMessage(model = model, message = ChatMessageLoading(accelerator = accelerator))
+                    val outcome = performWebSearchAndUpdatePanel(query)
                     val groundedPrompt = WebSearchHelper.formatPromptWithSearchOutcome(input, outcome)
                     model.runtimeHelper.runInference(
                       model = model,
@@ -507,7 +513,10 @@ open class LlmChatViewModelBase() : ChatViewModel() {
           }
 
         val effectiveInput =
-          if (webSearchActive) {
+          if (autoNeedsSearch) {
+            val outcome = performWebSearchAndUpdatePanel(input)
+            WebSearchHelper.formatPromptWithSearchOutcome(input, outcome)
+          } else if (webSearchEnabled) {
             "[Web Search Enabled]\n" +
               "If you need live, recent, or external internet information to answer accurately, " +
               "reply ONLY with: [WEB_SEARCH: your search query]\n" +

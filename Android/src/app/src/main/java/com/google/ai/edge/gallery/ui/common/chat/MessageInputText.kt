@@ -677,13 +677,13 @@ fun MessageInputText(
                   ) {
                     Row(
                       verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(4.dp),
-                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
+                      horizontalArrangement = Arrangement.spacedBy(2.dp),
+                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                     ) {
                       // Mic (voice input / dictation).
                       IconButton(
                         enabled = !inProgress && !isResettingSession,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(32.dp),
                         onClick = {
                           val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(
@@ -712,52 +712,57 @@ fun MessageInputText(
                           Icons.Rounded.Mic,
                           contentDescription = "Voice input toggle",
                           tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(20.dp),
+                          modifier = Modifier.size(18.dp),
                         )
                       }
 
-                      // Web search toggle (Material 3 animated circle).
+                      // Web search toggle (compact Material 3 animated circle).
                       val webSearchBg by animateColorAsState(
                         targetValue =
                           if (webSearchEnabled) MaterialTheme.colorScheme.primary
                           else Color.Transparent,
-                        animationSpec = tween(durationMillis = 220),
+                        animationSpec = tween(durationMillis = 200),
                         label = "web_search_bg",
                       )
                       val webSearchTint by animateColorAsState(
                         targetValue =
                           if (webSearchEnabled) MaterialTheme.colorScheme.onPrimary
                           else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(durationMillis = 220),
+                        animationSpec = tween(durationMillis = 200),
                         label = "web_search_tint",
                       )
                       val webSearchScale by animateFloatAsState(
-                        targetValue = if (webSearchEnabled) 1.06f else 1.0f,
+                        targetValue = if (webSearchEnabled) 1.0f else 0.92f,
                         animationSpec = spring(
                           dampingRatio = Spring.DampingRatioMediumBouncy,
-                          stiffness = Spring.StiffnessMediumLow,
+                          stiffness = Spring.StiffnessMedium,
                         ),
                         label = "web_search_scale",
                       )
                       IconButton(
                         onClick = { WebSearchHelper.setEnabled(context, !webSearchEnabled) },
-                        modifier =
-                          Modifier.size(36.dp)
-                            .scale(webSearchScale)
-                            .clip(CircleShape)
-                            .background(webSearchBg),
+                        modifier = Modifier.size(32.dp),
                       ) {
-                        Icon(
-                          Icons.Rounded.Public,
-                          contentDescription = "Web search toggle",
-                          tint = webSearchTint,
-                          modifier = Modifier.size(20.dp),
-                        )
+                        Box(
+                          contentAlignment = Alignment.Center,
+                          modifier =
+                            Modifier.size(26.dp)
+                              .scale(webSearchScale)
+                              .clip(CircleShape)
+                              .background(webSearchBg),
+                        ) {
+                          Icon(
+                            Icons.Rounded.Public,
+                            contentDescription = "Web search toggle",
+                            tint = webSearchTint,
+                            modifier = Modifier.size(17.dp),
+                          )
+                        }
                       }
 
                       // Speaker (voice reply toggle).
                       IconButton(
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(32.dp),
                         onClick = {
                           voiceReplyEnabled = !voiceReplyEnabled
                           context
@@ -774,14 +779,14 @@ fun MessageInputText(
                           tint =
                             if (voiceReplyEnabled) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(20.dp),
+                          modifier = Modifier.size(18.dp),
                         )
                       }
 
                       // Camera.
                       IconButton(
                         enabled = !inProgress && !isResettingSession,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(32.dp),
                         onClick = {
                           when (PackageManager.PERMISSION_GRANTED) {
                             ContextCompat.checkSelfPermission(
@@ -800,7 +805,7 @@ fun MessageInputText(
                           Icons.Rounded.Videocam,
                           contentDescription = "Camera",
                           tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                          modifier = Modifier.size(20.dp),
+                          modifier = Modifier.size(18.dp),
                         )
                       }
                     }
