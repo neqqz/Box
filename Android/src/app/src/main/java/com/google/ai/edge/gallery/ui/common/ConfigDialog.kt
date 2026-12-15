@@ -72,6 +72,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -206,11 +207,23 @@ fun ConfigDialog(
       ) {
         // Dialog title and subtitle.
         Column {
-          Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(bottom = 8.dp),
-          )
+          if (showModelMetadataEditor) {
+            // The model's display name is edited right in the title.
+            BasicTextField(
+              value = editedDisplayName,
+              onValueChange = { editedDisplayName = it },
+              textStyle =
+                MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+              cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+              modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            )
+          } else {
+            Text(
+              title,
+              style = MaterialTheme.typography.titleLarge,
+              modifier = Modifier.padding(bottom = 8.dp),
+            )
+          }
           // Subtitle.
           if (subtitle.isNotEmpty()) {
             Text(
@@ -251,16 +264,37 @@ fun ConfigDialog(
             modifier = Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(16.dp),
           ) {
-            if (showModelMetadataEditor) {
-              OutlinedTextField(
-                value = editedDisplayName,
-                onValueChange = { editedDisplayName = it },
-                label = { Text("Model name") },
-                singleLine = true,
+            ConfigEditorsPanel(
+              configs = effectiveConfigs,
+              values = values,
+              labelOverrides =
+                if (showModelMetadataEditor) {
+                  mapOf(
+                    ConfigKeys.ENABLE_THINKING.label to "Support thinking",
+                    ConfigKeys.ENABLE_SPECULATIVE_DECODING.label to "Support speculative decoding",
+                  )
+                } else {
+                  emptyMap()
+                },
+            )
+            if (!showModelMetadataEditor) {
+              val ctx = LocalContext.current
+              val webSearch by com.google.ai.edge.gallery.runtime.WebSearchHelper.isEnabled
+                .collectAsState()
+              Row(
                 modifier = Modifier.fillMaxWidth(),
-              )
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text("Web search", style = MaterialTheme.typography.titleSmall)
+                Switch(
+                  checked = webSearch,
+                  onCheckedChange = {
+                    com.google.ai.edge.gallery.runtime.WebSearchHelper.setEnabled(ctx, it)
+                  },
+                )
+              }
             }
-            ConfigEditorsPanel(configs = effectiveConfigs, values = values)
           }
         } else if (selectedTabIndex == 1) {
           val context = LocalContext.current
@@ -453,7 +487,11 @@ fun ConfigDialog(
 
 /** Composable function to display a list of config editor rows. */
 @Composable
-fun ConfigEditorsPanel(configs: List<Config>, values: SnapshotStateMap<String, Any>) {
+fun ConfigEditorsPanel(
+  configs: List<Config>,
+  values: SnapshotStateMap<String, Any>,
+  labelOverrides: Map<String, String> = emptyMap(),
+) {
   for (config in configs) {
     when (config) {
       // Label.
@@ -468,7 +506,11 @@ fun ConfigEditorsPanel(configs: List<Config>, values: SnapshotStateMap<String, A
 
       // Boolean switch.
       is BooleanSwitchConfig -> {
-        BooleanSwitchRow(config = config, values = values)
+        BooleanSwitchRow(
+          config = config,
+          values = values,
+          displayLabel = labelOverrides[config.key.label] ?: config.key.label,
+        )
       }
 
       // Segmented button.
@@ -647,7 +689,11 @@ fun NumberSliderRow(config: NumberSliderConfig, values: SnapshotStateMap<String,
  * value.
  */
 @Composable
-fun BooleanSwitchRow(config: BooleanSwitchConfig, values: SnapshotStateMap<String, Any>) {
+fun BooleanSwitchRow(
+  config: BooleanSwitchConfig,
+  values: SnapshotStateMap<String, Any>,
+  displayLabel: String = config.key.label,
+) {
   val switchValue =
     try {
       values[config.key.label] as Boolean
@@ -655,7 +701,7 @@ fun BooleanSwitchRow(config: BooleanSwitchConfig, values: SnapshotStateMap<Strin
       false
     }
   Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-    Text(config.key.label, style = MaterialTheme.typography.titleSmall)
+    Text(displayLabel, style = MaterialTheme.typography.titleSmall)
     Switch(checked = switchValue, onCheckedChange = { values[config.key.label] = it })
   }
 }
