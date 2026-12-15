@@ -10,6 +10,9 @@ jobs:
     container:
       image: ghcr.io/snapdragon-toolchain/arm64-android:v0.3
       options: --platform linux/amd64
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,40 +21,33 @@ jobs:
 
       - name: Configure and build ggml-hexagon
         run: |
+          set -euo pipefail
+
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config --global --add safe.directory "$GITHUB_WORKSPACE/Android/src/llama.cpp"
 
-          TOOLCHAIN_FILE=$(find /opt -name "android.toolchain.cmake" 2>/dev/null | head -n 1)
-          HEX_SDK="${HEXAGON_SDK_ROOT:-$(ls -d /opt/hexagon/* 2>/dev/null | head -n 1)}"
-          echo "Using TOOLCHAIN_FILE=$TOOLCHAIN_FILE"
-          echo "Using HEXAGON_SDK_ROOT=$HEX_SDK"
-
-          GEN_ARGS=""
-          if command -v ninja >/dev/null 2>&1; then
-            GEN_ARGS="-G Ninja"
-          elif ! command -v make >/dev/null 2>&1; then
-            apt-get update && apt-get install -y ninja-build
-            GEN_ARGS="-G Ninja"
-          fi
-
-          cmake $GEN_ARGS -S Android/src/llama.cpp -B build-hexagon \
-            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN_FILE" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-33 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_SHARED_LIBS=ON \
+          # Use the Snapdragon preset that ships with this llama.cpp revision.
+          # It defines HEXAGON_SDK_ROOT, HEXAGON_TOOLS_ROOT, PREBUILT_LIB_DIR
+          # and the ARM compiler flags required by the SDK's hexagon_fun.cmake.
+          # Hand-rolled -D flags left PREBUILT_LIB_DIR empty and made CMake fail
+          # with "string sub-command FIND requires 3 or 4 parameters".
+          cd Android/src/llama.cpp
+          cp docs/backend/snapdragon/CMakeUserPresets.json .
+          cmake --preset arm64-android-snapdragon-release \
+            -B "$GITHUB_WORKSPACE/build-hexagon" \
             -DGGML_BACKEND_DL=ON \
-            -DGGML_HEXAGON=ON \
-            -DGGML_OPENCL=OFF \
-            -DGGML_VULKAN=OFF \
-            -DGGML_OPENMP=OFF \
-            -DLLAMA_CURL=OFF \
             -DLLAMA_BUILD_COMMON=OFF \
-            -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_SERVER=OFF \
             -DLLAMA_BUILD_TESTS=OFF \
-            -DHEXAGON_SDK_ROOT="$HEX_SDK"
+            -DLLAMA_BUILD_TOOLS=OFF
 
-          cmake --build build-hexagon --target ggml-hexagon -j"$(nproc)"
+          # GGML_BACKEND_DL is required so the backend is a standalone
+          # libggml-hexagon.so that the app loads at runtime. The HTP skels are
+          # separate ExternalProject targets and are not pulled in by the
+          # ggml-hexagon target alone.
+          cmake --build "$GITHUB_WORKSPACE/build-hexagon" -j"$(nproc)" \
+            --target ggml-hexagon htp-v68 htp-v69 htp-v73 htp-v75 htp-v79 htp-v81
 
       - name: Collect Hexagon NPU libraries
         run: |
