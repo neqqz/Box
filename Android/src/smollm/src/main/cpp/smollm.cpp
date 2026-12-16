@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include "LLMInference.h"
 #include <jni.h>
@@ -76,16 +77,39 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, 
     }
     const char* dirCstr = env->GetStringUTFChars(nativeLibDir, nullptr);
     if (dirCstr != nullptr) {
-        ggml_backend_load_all_from_path(dirCstr);
+        std::string dir(dirCstr);
         env->ReleaseStringUTFChars(nativeLibDir, dirCstr);
+
+        static bool baseBackendsLoaded = false;
+        if (!baseBackendsLoaded) {
+            baseBackendsLoaded = true;
+            ggml_backend_load((dir + "/libggml-cpu.so").c_str());
+            ggml_backend_load((dir + "/libggml-vulkan.so").c_str());
+        }
+
+        const char* preferBackend = getenv("BOX_PREFER_BACKEND");
+        static bool hexagonBackendLoaded = false;
+        if (preferBackend != nullptr && strcmp(preferBackend, "HTP") == 0 && !hexagonBackendLoaded) {
+            hexagonBackendLoaded = true;
+            ggml_backend_load((dir + "/libggml-hexagon.so").c_str());
+        }
     }
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_jegly_offlineLLM_smollm_SmolLM_getGpuDeviceName(JNIEnv* env, jobject thiz) {
-    ggml_backend_dev_t dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
-    if (dev == nullptr) {
-        dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU);
+    ggml_backend_dev_t dev = nullptr;
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        ggml_backend_dev_t candidate = ggml_backend_dev_get(i);
+        if (candidate == nullptr) continue;
+        auto type = ggml_backend_dev_type(candidate);
+        if (type == GGML_BACKEND_DEVICE_TYPE_GPU) {
+            dev = candidate;
+            break;
+        }
+        if (type == GGML_BACKEND_DEVICE_TYPE_IGPU && dev == nullptr) {
+            dev = candidate;
+        }
     }
     if (dev != nullptr) {
         const char* desc = ggml_backend_dev_description(dev);
