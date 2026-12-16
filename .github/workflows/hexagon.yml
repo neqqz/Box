@@ -32,6 +32,7 @@ jobs:
           # Hand-rolled -D flags left PREBUILT_LIB_DIR empty and made CMake fail
           # with "string sub-command FIND requires 3 or 4 parameters".
           cd Android/src/llama.cpp
+          git apply ../../patches/ggml-hexagon-null-device.patch
           cp docs/backend/snapdragon/CMakeUserPresets.json .
           cmake --preset arm64-android-snapdragon-release \
             -B "$GITHUB_WORKSPACE/build-hexagon" \
