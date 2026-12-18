@@ -90,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.engine.MlKitVisionHelper
+import com.google.ai.edge.gallery.engine.NanoGenAi
 import kotlinx.coroutines.launch
 
 enum class NanoHubTool(
@@ -393,18 +394,14 @@ private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
         onClick = {
           val trimmed = inputText.trim()
           if (trimmed.isEmpty()) return@Button
-          val fullPrompt = when (tool) {
-            NanoHubTool.SUMMARIZE ->
-              "Summarize the following text into clear bullet points:\n\n$trimmed"
-            NanoHubTool.PROOFREAD ->
-              "Proofread and fix grammar and spelling errors in the following text, returning the corrected version:\n\n$trimmed"
-            NanoHubTool.REWRITE ->
-              "Rewrite the following text in a $selectedTone tone:\n\n$trimmed"
-            else -> trimmed
-          }
           scope.launch {
             isRunning = true
-            outputText = MlKitVisionHelper.runGeminiNanoPrompt(fullPrompt)
+            outputText = when (tool) {
+              NanoHubTool.SUMMARIZE -> NanoGenAi.summarize(context, trimmed)
+              NanoHubTool.PROOFREAD -> NanoGenAi.proofread(context, trimmed)
+              NanoHubTool.REWRITE -> NanoGenAi.rewrite(context, trimmed, selectedTone)
+              else -> MlKitVisionHelper.runGeminiNanoPrompt(trimmed)
+            }
             isRunning = false
           }
         },
@@ -630,7 +627,7 @@ private fun NanoVisionToolView(tool: NanoHubTool, context: Context, cameraMode: 
             isProcessing = true
             resultText = try {
               when (tool) {
-                NanoHubTool.DESCRIBE -> MlKitVisionHelper.describeWithGeminiNano(bmp)
+                NanoHubTool.DESCRIBE -> NanoGenAi.describeImage(context, bmp)
                 NanoHubTool.SCAN_TEXT ->
                   MlKitVisionHelper.recognizeText(bmp).ifBlank { "(no text found)" }
                 NanoHubTool.SCAN_BARCODE -> {
