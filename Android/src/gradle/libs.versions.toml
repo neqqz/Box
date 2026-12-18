@@ -38,6 +38,10 @@ securityCrypto = "1.1.0"
 kotlinReflect = "2.4.21"
 moshi = "1.15.2"
 ksp = "2.3.15"
+mlkit-genai-summarization = "1.0.0-beta1"
+mlkit-genai-rewriting = "1.0.0-beta1"
+mlkit-genai-proofreading = "1.0.0-beta1"
+mlkit-genai-image-description = "1.0.0-beta1"
 mlkit-genai-prompt = "1.0.0"  # Ref: https://developers.google.com/ml-kit/genai/prompt/android/get-started#configure-project
 # Box: Security & persistence
 biometric = "1.4.0"
@@ -111,6 +115,10 @@ firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 moshi-kotlin = { group = "com.squareup.moshi", name = "moshi-kotlin", version.ref = "moshi" }
 moshi-kotlin-codegen = { group = "com.squareup.moshi", name = "moshi-kotlin-codegen", version.ref = "moshi" }
+mlkit-genai-summarization = { group = "com.google.mlkit", name = "genai-summarization", version.ref = "mlkit-genai-summarization" }
+mlkit-genai-rewriting = { group = "com.google.mlkit", name = "genai-rewriting", version.ref = "mlkit-genai-rewriting" }
+mlkit-genai-proofreading = { group = "com.google.mlkit", name = "genai-proofreading", version.ref = "mlkit-genai-proofreading" }
+mlkit-genai-image-description = { group = "com.google.mlkit", name = "genai-image-description", version.ref = "mlkit-genai-image-description" }
 mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version.ref = "mlkit-genai-prompt" }
 # Box: Biometric authentication
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }

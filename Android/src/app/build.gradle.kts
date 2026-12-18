@@ -191,6 +191,10 @@ dependencies {
   debugImplementation(libs.androidx.ui.test.manifest)
   ksp(libs.moshi.kotlin.codegen)
   implementation(libs.mlkit.genai.prompt)
+  implementation(libs.mlkit.genai.summarization)
+  implementation(libs.mlkit.genai.rewriting)
+  implementation(libs.mlkit.genai.proofreading)
+  implementation(libs.mlkit.genai.image.description)
 }
 
 protobuf {
