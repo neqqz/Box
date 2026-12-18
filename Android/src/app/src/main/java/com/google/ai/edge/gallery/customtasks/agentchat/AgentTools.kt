@@ -280,19 +280,11 @@ class AgentTools() : ToolSet {
           addItemDescription = "Parameters: $parameters",
         )
       )
-      if (IntentHandler.handleAction(context, intent, parameters)) {
-        return@runBlocking mapOf(
-          "action" to intent,
-          "parameters" to parameters,
-          "result" to "succeeded",
-        )
-      } else {
-        return@runBlocking mapOf(
-          "action" to intent,
-          "parameters" to parameters,
-          "result" to "failed",
-        )
-      }
+      return@runBlocking mapOf(
+        "action" to intent,
+        "parameters" to parameters,
+        "result" to IntentHandler.runAction(context, intent, parameters),
+      )
     }
   }
 
