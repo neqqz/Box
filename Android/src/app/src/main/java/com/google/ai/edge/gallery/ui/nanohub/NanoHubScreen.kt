@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -49,6 +50,10 @@ import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.FaceRetouchingNatural
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Grain
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -69,6 +74,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.google.ai.edge.gallery.rag.DocumentParser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -114,7 +125,7 @@ enum class NanoHubTool(
   REWRITE(
     "Rewrite",
     "Rephrase text in different tones or styles",
-    Icons.Outlined.EditNote,
+    Icons.Outlined.AutoFixHigh,
     true,
   ),
   DESCRIBE(
@@ -126,18 +137,18 @@ enum class NanoHubTool(
   PROMPT(
     "Custom Prompt",
     "Send a custom prompt to Gemini Nano",
-    Icons.Outlined.AutoAwesome,
+    Icons.Outlined.Tune,
     true,
   ),
   CHAT(
     "Nano Chat",
     "Multi-turn conversation with Gemini Nano, accelerated on-device via NPU/TPU",
-    Icons.Outlined.Chat,
+    Icons.Outlined.Forum,
     true,
   ),
   SPEECH(
-    "Speech -> Text",
-    "Transcribe speech using on-device recognizer",
+    "Speech → Text",
+    "Transcribe speech using on-device model",
     Icons.Outlined.Mic,
     true,
   ),
@@ -173,8 +184,8 @@ enum class NanoHubTool(
   ),
   FACE_MESH(
     "Face Mesh",
-    "468-point face mesh detection",
-    Icons.Outlined.FaceRetouchingNatural,
+    "468-point face mesh overlay",
+    Icons.Outlined.Grain,
     false,
   ),
 }
@@ -189,6 +200,8 @@ fun NanoHubScreen() {
   var showInfoDialog by remember { mutableStateOf(false) }
   var cameraMode by remember { mutableStateOf(false) }
   var chatResetKey by remember { mutableIntStateOf(0) }
+  var chatStarted by remember { mutableStateOf(false) }
+  val nanoUnavailable = nanoStatus.startsWith("Unavailable")
 
   LaunchedEffect(Unit) {
     nanoStatus = MlKitVisionHelper.checkGeminiNanoStatus()
@@ -196,6 +209,7 @@ fun NanoHubScreen() {
 
   BackHandler(enabled = activeTool != null) {
     activeTool = null
+    chatStarted = false
   }
 
   Column(modifier = Modifier.fillMaxSize()) {
@@ -206,13 +220,13 @@ fun NanoHubScreen() {
         onSelectTool = { activeTool = it },
       )
     } else {
-      val isVision = !currentTool.requiresNano || currentTool == NanoHubTool.DESCRIBE
+      val isVision = !currentTool.requiresNano
       Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          TextButton(onClick = { activeTool = null }) {
+          TextButton(onClick = { activeTool = null; chatStarted = false }) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text("Back")
@@ -229,19 +243,41 @@ fun NanoHubScreen() {
             Spacer(modifier = Modifier.width(6.dp))
             FilterChip(selected = cameraMode, onClick = { cameraMode = true }, label = { Text("Camera") })
           } else if (currentTool == NanoHubTool.CHAT) {
-            TextButton(onClick = { chatResetKey++ }) { Text("New Chat") }
+            TextButton(onClick = { chatResetKey++; chatStarted = true }) { Text("New Chat") }
           }
         }
       }
 
+      if (currentTool.requiresNano && nanoUnavailable) {
+        NanoBanner(
+          when (currentTool) {
+            NanoHubTool.PROMPT ->
+              "Not available. Requires a Pixel 9+/10/11 or recent Samsung, Xiaomi, OnePlus, OPPO or vivo flagship with AICore and a locked bootloader."
+            NanoHubTool.SPEECH -> "Not available on this device. Advanced mode requires Pixel 10 with AICore."
+            else ->
+              "Not available on this device. Requires a Pixel 9+/10/11 or recent Samsung, Xiaomi, OnePlus, OPPO or vivo flagship with AICore and a locked bootloader."
+          }
+        )
+      }
       when (currentTool) {
         NanoHubTool.SUMMARIZE,
         NanoHubTool.PROOFREAD,
         NanoHubTool.REWRITE,
         NanoHubTool.PROMPT -> NanoTextToolView(tool = currentTool, context = context)
-        NanoHubTool.CHAT -> key(chatResetKey) { NanoChatView() }
-        NanoHubTool.SPEECH -> NanoSpeechView(context = context)
-        NanoHubTool.DESCRIBE,
+        NanoHubTool.CHAT ->
+          if (!chatStarted) {
+            NanoChatEmpty(onStart = { chatStarted = true })
+          } else {
+            key(chatResetKey) { NanoChatView() }
+          }
+        NanoHubTool.SPEECH -> if (!nanoUnavailable) NanoSpeechView(context = context)
+        NanoHubTool.DESCRIBE -> {
+          TabRow(selectedTabIndex = if (cameraMode) 1 else 0) {
+            Tab(selected = !cameraMode, onClick = { cameraMode = false }, text = { Text("Gallery") })
+            Tab(selected = cameraMode, onClick = { cameraMode = true }, text = { Text("Live Camera") })
+          }
+          NanoVisionToolView(tool = currentTool, context = context, cameraMode = cameraMode)
+        }
         NanoHubTool.SCAN_TEXT,
         NanoHubTool.SCAN_BARCODE,
         NanoHubTool.LABEL_IMAGE,
@@ -298,7 +334,10 @@ private fun NanoHubHome(
     items(genAiTools.chunked(2)) { row -> NanoToolRow(row, onSelectTool) }
     item {
       Column(modifier = Modifier.padding(top = 12.dp)) {
-        Text("Vision", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text("Vision", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+          IconButton(onClick = onShowInfo) { Icon(Icons.Outlined.Tune, contentDescription = "Vision settings") }
+        }
         Text(
           "Works on all Android devices",
           style = MaterialTheme.typography.bodyMedium,
@@ -338,96 +377,151 @@ private fun NanoToolCard(tool: NanoHubTool, onClick: () -> Unit, modifier: Modif
   }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NanoBanner(text: String) {
+  Surface(color = Color(0xFF8E1C1A), modifier = Modifier.fillMaxWidth()) {
+    Text(text, color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+  }
+}
+
+@Composable
+private fun NanoChatEmpty(onStart: () -> Unit) {
+  Column(
+    modifier = Modifier.fillMaxSize(),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
+  ) {
+    Icon(
+      Icons.Outlined.Forum,
+      contentDescription = null,
+      modifier = Modifier.size(64.dp),
+      tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(modifier = Modifier.height(16.dp))
+    Text(
+      "No conversations yet",
+      style = MaterialTheme.typography.titleMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(modifier = Modifier.height(16.dp))
+    FilledTonalButton(onClick = onStart) { Text("Start a conversation") }
+  }
+}
+
 @Composable
 private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
   val scope = rememberCoroutineScope()
   var inputText by remember(tool) { mutableStateOf("") }
   var outputText by remember(tool) { mutableStateOf("") }
   var isRunning by remember(tool) { mutableStateOf(false) }
-  val tones = remember { listOf("Professional", "Casual", "Concise", "Friendly") }
+  var pickedImage by remember(tool) { mutableStateOf<Bitmap?>(null) }
+  val tones = remember { listOf("Elaborate", "Shorten", "Friendly", "Professional", "Rephrase") }
   var selectedTone by remember(tool) { mutableStateOf(tones.first()) }
+
+  val docLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) {
+      scope.launch {
+        val text = try {
+          DocumentParser(context.applicationContext).extractText(uri)
+        } catch (e: Exception) {
+          Toast.makeText(context, "Couldn't read document: ${e.message}", Toast.LENGTH_SHORT).show()
+          ""
+        }
+        if (text.isNotBlank()) inputText = if (inputText.isBlank()) text else inputText + "\n\n" + text
+      }
+    }
+  }
+  val imageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    if (uri != null) {
+      val src = ImageDecoder.createSource(context.contentResolver, uri)
+      pickedImage = ImageDecoder.decodeBitmap(src).copy(Bitmap.Config.ARGB_8888, false)
+    }
+  }
 
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .padding(horizontal = 16.dp)
+      .padding(horizontal = 16.dp, vertical = 12.dp)
       .verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
+    if (tool == NanoHubTool.PROMPT) {
+      Button(
+        onClick = { imageLauncher.launch("image/*") },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+      ) { Text("Pick Image") }
+      pickedImage?.let {
+        Image(
+          bitmap = it.asImageBitmap(),
+          contentDescription = null,
+          modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).clip(RoundedCornerShape(14.dp)),
+          contentScale = ContentScale.Fit,
+        )
+      }
+    }
     if (tool == NanoHubTool.REWRITE) {
-      FlowRow(
+      Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         tones.forEach { tone ->
           FilterChip(
             selected = selectedTone == tone,
             onClick = { selectedTone = tone },
-            label = { Text(tone) },
+            label = { Text(tone, maxLines = 1, softWrap = false) },
           )
         }
       }
+    }
+    TextButton(
+      onClick = { docLauncher.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/*")) },
+      modifier = Modifier.align(Alignment.CenterHorizontally),
+    ) {
+      Icon(Icons.Outlined.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+      Spacer(modifier = Modifier.width(8.dp))
+      Text("Attach Document (PDF / TXT / MD)")
     }
 
     OutlinedTextField(
       value = inputText,
       onValueChange = { inputText = it },
-      label = {
+      placeholder = {
         Text(
           when (tool) {
-            NanoHubTool.SUMMARIZE -> "Text to summarize"
-            NanoHubTool.PROOFREAD -> "Text to proofread"
-            NanoHubTool.REWRITE -> "Text to rewrite"
-            else -> "Prompt for Gemini Nano"
+            NanoHubTool.SUMMARIZE -> "Paste text to summarize…"
+            NanoHubTool.PROOFREAD -> "Paste text to proofread…"
+            NanoHubTool.REWRITE -> "Paste text to rewrite…"
+            else -> "Enter your prompt…"
           }
         )
       },
-      modifier = Modifier
-        .fillMaxWidth()
-        .heightIn(min = 140.dp),
+      modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
       maxLines = 10,
     )
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Button(
-        onClick = {
-          val trimmed = inputText.trim()
-          if (trimmed.isEmpty()) return@Button
-          scope.launch {
-            isRunning = true
-            outputText = when (tool) {
-              NanoHubTool.SUMMARIZE -> NanoGenAi.summarize(context, trimmed)
-              NanoHubTool.PROOFREAD -> NanoGenAi.proofread(context, trimmed)
-              NanoHubTool.REWRITE -> NanoGenAi.rewrite(context, trimmed, selectedTone)
-              else -> MlKitVisionHelper.runGeminiNanoPrompt(trimmed)
-            }
-            isRunning = false
+    Button(
+      onClick = {
+        val trimmed = inputText.trim()
+        if (trimmed.isEmpty()) return@Button
+        scope.launch {
+          isRunning = true
+          outputText = when (tool) {
+            NanoHubTool.SUMMARIZE -> NanoGenAi.summarize(context, trimmed)
+            NanoHubTool.PROOFREAD -> NanoGenAi.proofread(context, trimmed)
+            NanoHubTool.REWRITE -> NanoGenAi.rewrite(context, trimmed, selectedTone)
+            else -> MlKitVisionHelper.runGeminiNanoPrompt(trimmed, pickedImage)
           }
-        },
-        enabled = inputText.isNotBlank() && !isRunning,
-      ) {
-        Text("Run ${tool.title}")
-      }
-      OutlinedButton(
-        onClick = {
-          inputText = ""
-          outputText = ""
-        },
-        enabled = !isRunning && (inputText.isNotEmpty() || outputText.isNotEmpty()),
-      ) {
-        Text("Clear")
-      }
+          isRunning = false
+        }
+      },
+      enabled = inputText.isNotBlank() && !isRunning,
+      modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+    ) {
+      Text(if (tool == NanoHubTool.PROMPT) "Run Prompt" else "Run")
     }
 
-    if (isRunning) {
-      CircularProgressIndicator()
-    }
-
-    if (outputText.isNotEmpty()) {
-      NanoResultCard(text = outputText, context = context)
-    }
-
+    if (isRunning) CircularProgressIndicator()
+    if (outputText.isNotEmpty()) NanoResultCard(text = outputText, context = context)
     Spacer(modifier = Modifier.height(16.dp))
   }
 }
@@ -619,7 +713,7 @@ private fun NanoVisionToolView(tool: NanoHubTool, context: Context, cameraMode: 
       onClick = { if (cameraMode) cameraLauncher.launch(null) else galleryLauncher.launch("image/*") },
       enabled = !isProcessing,
       modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text(if (cameraMode) "Take Photo" else "Pick Image") }
+    ) { Text(if (cameraMode && tool != NanoHubTool.DESCRIBE) "Take Photo" else if (cameraMode) "Take Photo" else "Pick Image") }
     Button(
         onClick = {
           val bmp = bitmap ?: return@Button
@@ -668,7 +762,7 @@ private fun NanoVisionToolView(tool: NanoHubTool, context: Context, cameraMode: 
         enabled = bitmap != null && !isProcessing,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text("Analyse")
+        Text(if (tool == NanoHubTool.DESCRIBE) "Describe" else "Analyse")
       }
 
     bitmap?.let { bmp ->

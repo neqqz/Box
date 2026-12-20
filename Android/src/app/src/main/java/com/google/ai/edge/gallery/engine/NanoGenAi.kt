@@ -81,6 +81,8 @@ object NanoGenAi {
   suspend fun rewrite(context: Context, text: String, tone: String): String = guarded {
     val outputType =
       when (tone) {
+        "Elaborate" -> RewriterOptions.OutputType.ELABORATE
+        "Shorten" -> RewriterOptions.OutputType.SHORTEN
         "Professional" -> RewriterOptions.OutputType.PROFESSIONAL
         "Friendly" -> RewriterOptions.OutputType.FRIENDLY
         "Concise" -> RewriterOptions.OutputType.SHORTEN
