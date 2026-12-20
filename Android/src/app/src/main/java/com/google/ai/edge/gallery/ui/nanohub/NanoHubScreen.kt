@@ -298,7 +298,8 @@ fun NanoHubScreen() {
             "run Gemini Nano on-device via AICore.\n\n" +
             "Requires a supported flagship device with AICore (Pixel 9+/10/11 or recent Samsung/Xiaomi/OnePlus/OPPO/vivo).\n\n" +
             "ML Kit Vision tools (Scan Text, Scan Barcode, Label Image, Detect Faces, Pose, Face Mesh) " +
-            "work offline on all devices.\n\nStatus: $nanoStatus"
+            "work offline on all devices.\n\nStatus: $nanoStatus" +
+            (com.google.ai.edge.gallery.engine.NanoVersion.label()?.let { "\nDevice: $it" } ?: "")
         )
       },
       confirmButton = {
