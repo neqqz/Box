@@ -778,6 +778,7 @@ fun MessageInputText(
                         label = "mic_tint",
                       )
                       IconButton(
+                        modifier = Modifier.size(36.dp),
                         enabled = !inProgress && !isResettingSession,
                         onClick = {
                           if (micActive) {
@@ -806,13 +807,13 @@ fun MessageInputText(
                       ) {
                         Box(
                           contentAlignment = Alignment.Center,
-                          modifier = Modifier.size(40.dp).clip(CircleShape).background(micBg),
+                          modifier = Modifier,
                         ) {
                           Icon(
                             Icons.Rounded.Mic,
                             contentDescription = "Voice input toggle",
                             tint = micTint,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(20.dp),
                           )
                         }
                       }
@@ -833,6 +834,7 @@ fun MessageInputText(
                         label = "speaker_tint",
                       )
                       IconButton(
+                        modifier = Modifier.size(36.dp),
                         onClick = {
                           val next = !voiceReplyEnabled
                           if (!next) {
@@ -848,14 +850,14 @@ fun MessageInputText(
                       ) {
                         Box(
                           contentAlignment = Alignment.Center,
-                          modifier = Modifier.size(40.dp).clip(CircleShape).background(speakerBg),
+                          modifier = Modifier,
                         ) {
                           Icon(
                             if (voiceReplyEnabled) Icons.AutoMirrored.Rounded.VolumeUp
                             else Icons.AutoMirrored.Rounded.VolumeOff,
                             contentDescription = "Voice reply toggle",
                             tint = speakerTint,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(20.dp),
                           )
                         }
                       }
@@ -877,6 +879,7 @@ fun MessageInputText(
                           label = "live_camera_tint",
                         )
                         IconButton(
+                        modifier = Modifier.size(36.dp),
                           enabled = !inProgress && !isResettingSession,
                           onClick = {
                             when (PackageManager.PERMISSION_GRANTED) {
@@ -893,13 +896,13 @@ fun MessageInputText(
                         ) {
                           Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(40.dp).clip(CircleShape).background(cameraBg),
+                            modifier = Modifier,
                           ) {
                             Icon(
                               Icons.Rounded.Videocam,
                               contentDescription = "Live camera mode",
                               tint = cameraTint,
-                              modifier = Modifier.size(24.dp),
+                              modifier = Modifier.size(20.dp),
                             )
                           }
                         }
