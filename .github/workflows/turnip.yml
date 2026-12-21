@@ -40,11 +40,13 @@ jobs:
           [binaries]
           ar = '$BIN/llvm-ar'
           c = ['ccache', '$BIN/aarch64-linux-android34-clang']
-          cpp = ['ccache', '$BIN/aarch64-linux-android34-clang++', '-fno-exceptions', '-Wno-c++11-narrowing', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '-static-libstdc++']
+          cpp = ['ccache', '$BIN/aarch64-linux-android34-clang++', '-fno-exceptions', '-Wno-c++11-narrowing', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables']
           c_ld = 'lld'
           cpp_ld = 'lld'
           strip = '$BIN/llvm-strip'
           pkg-config = ['env', 'PKG_CONFIG_LIBDIR=NDKDIR/pkgconfig', '/usr/bin/pkg-config']
+          [built-in options]
+          cpp_link_args = ['-static-libstdc++']
           [host_machine]
           system = 'android'
           cpu_family = 'aarch64'
