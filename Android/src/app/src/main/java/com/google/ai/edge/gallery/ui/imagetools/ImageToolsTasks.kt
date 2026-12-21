@@ -91,7 +91,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-private fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: String = "box"): Boolean {
+internal fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: String = "box"): Boolean {
   return try {
     val fileName = "${prefix}_${System.currentTimeMillis()}.png"
     val values = ContentValues().apply {
@@ -523,10 +523,7 @@ class BackgroundRemovalTask @Inject constructor() : CustomTask {
 
   @Composable
   override fun MainScreen(data: Any) {
-    ImageProcessingScreen("Remove Background") { ctx, bmp ->
-      val out = TfliteImageHelper.removeBackground(ctx, bmp)
-      out to "Background removed (${out.width}×${out.height})."
-    }
+    BackgroundRemovalScreen()
   }
 }
 
@@ -623,22 +620,7 @@ class MobileNetTask @Inject constructor() : CustomTask {
   override fun MainScreen(data: Any) {
     val selected = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
     val asset = selected.localModelFilePathOverride.ifEmpty { "mobilenet_models/mobilenet_v2_int8.tflite" }
-    ImageProcessingScreen("Analyze Photo") { ctx, bmp ->
-      when {
-        asset.contains("dmcount") -> {
-          val count = TfliteImageHelper.estimateCrowdCount(ctx, bmp)
-          null to "Estimated crowd count: ${"%.1f".format(count)}"
-        }
-        asset.contains("plantnet") -> {
-          val preds = TfliteImageHelper.classifyImage(ctx, asset, "plantrecognise_models/plant_labels.txt", bmp)
-          null to preds.joinToString("\n") { "${it.label}: ${"%.1f".format(it.score * 100)}%" }
-        }
-        else -> {
-          val preds = TfliteImageHelper.classifyImage(ctx, asset, "mobilenet_models/imagenet_labels.txt", bmp)
-          null to preds.joinToString("\n") { "${it.label}: ${"%.1f".format(it.score * 100)}%" }
-        }
-      }
-    }
+    IdentifyScreen(asset)
   }
 }
 
