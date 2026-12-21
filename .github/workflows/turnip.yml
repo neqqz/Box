@@ -23,8 +23,14 @@ jobs:
 
       - name: Download Mesa source
         run: |
-          curl -fL -o mesa.tar.xz "https://archive.mesa3d.org/mesa-${MESA_VERSION}.tar.xz"
-          tar xf mesa.tar.xz
+          if curl -fL --connect-timeout 30 --retry 2 -o mesa.tar.xz "https://archive.mesa3d.org/mesa-${MESA_VERSION}.tar.xz"; then
+            tar xf mesa.tar.xz
+          else
+            # archive.mesa3d.org is sometimes unreachable from runners; GitHub mirror has the same tag
+            curl -fL --retry 3 -o mesa.tar.gz "https://github.com/mesa3d/mesa/archive/refs/tags/mesa-${MESA_VERSION}.tar.gz"
+            tar xf mesa.tar.gz
+            mv "mesa-mesa-${MESA_VERSION}" "mesa-${MESA_VERSION}"
+          fi
 
       - name: Write NDK cross file
         run: |
