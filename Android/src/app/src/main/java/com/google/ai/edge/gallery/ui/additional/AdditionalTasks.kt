@@ -286,7 +286,7 @@ class DewarpTask @Inject constructor() : CustomTask {
   }
   @Composable override fun MainScreen(data: Any) {
     val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
-    ImageProcessingScreen("Flatten Document") { ctx, bmp ->
+    ImageProcessingScreen("Flatten Document", "Flattened") { ctx, bmp ->
       val out = runDewarpNet(selectedModel.instance as? Interpreter, ctx, selectedModel, bmp)
       out to "Document flattened (${out.width}×${out.height})."
     }
@@ -306,7 +306,7 @@ class SketchTask @Inject constructor() : CustomTask {
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
   @Composable override fun MainScreen(data: Any) {
-    ImageProcessingScreen("Convert to Sketch") { _, bmp ->
+    ImageProcessingScreen("Convert to Sketch", "Sketches") { _, bmp ->
       val out = withContext(Dispatchers.Default) { applyPencilSketch(bmp) }
       out to "Converted to pencil sketch (${out.width}×${out.height})."
     }

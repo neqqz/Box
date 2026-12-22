@@ -48,6 +48,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -91,13 +92,13 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-internal fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: String = "box"): Boolean {
+internal fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: String = "box", folder: String = "Box"): Boolean {
   return try {
     val fileName = "${prefix}_${System.currentTimeMillis()}.png"
     val values = ContentValues().apply {
       put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
       put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-      put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Box")
+      put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$folder")
       put(MediaStore.Images.Media.IS_PENDING, 1)
     }
     val resolver = context.contentResolver
@@ -117,6 +118,7 @@ internal fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: Strin
 @Composable
 fun ImageProcessingScreen(
   actionLabel: String,
+  saveFolder: String,
   onProcess: suspend (Context, Bitmap) -> Pair<Bitmap?, String>,
 ) {
   val context = LocalContext.current
@@ -126,6 +128,7 @@ fun ImageProcessingScreen(
   var showOriginal by remember { mutableStateOf(false) }
   var resultText by remember { mutableStateOf("") }
   var isProcessing by remember { mutableStateOf(false) }
+  var saved by remember(outputBitmap) { mutableStateOf(false) }
 
   val picker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.GetContent()
@@ -157,20 +160,21 @@ fun ImageProcessingScreen(
       .verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      OutlinedButton(
+        onClick = { picker.launch("image/*") },
+        enabled = !isProcessing,
+        modifier = Modifier.weight(1f),
+      ) {
         Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Gallery")
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(if (inputBitmap == null) "Choose image" else "Choose a different image")
       }
-      OutlinedButton(onClick = { cameraLauncher.launch(null) }, enabled = !isProcessing) {
-        Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Camera")
+      IconButton(onClick = { cameraLauncher.launch(null) }, enabled = !isProcessing) {
+        Icon(Icons.Outlined.CameraAlt, contentDescription = "Camera")
       }
+    }
+
       Button(
         onClick = {
           val bmp = inputBitmap ?: return@Button
@@ -189,10 +193,10 @@ fun ImageProcessingScreen(
           }
         },
         enabled = inputBitmap != null && !isProcessing,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
         Text(actionLabel)
       }
-    }
 
     if (isProcessing) {
       CircularProgressIndicator()
@@ -232,20 +236,18 @@ fun ImageProcessingScreen(
             label = { Text("Original") },
           )
         }
-        OutlinedButton(
-          onClick = {
-            val saved = saveBitmapToGallery(context, outBmp, "box_edit")
-            Toast.makeText(
-              context,
-              if (saved) "Saved to Pictures/Box" else "Save failed",
-              Toast.LENGTH_SHORT,
-            ).show()
-          }
-        ) {
-          Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Save")
-        }
+      }
+      OutlinedButton(
+        onClick = {
+          saved = saveBitmapToGallery(context, outBmp, "box_edit", saveFolder)
+          if (!saved) Toast.makeText(context, "Save failed", Toast.LENGTH_SHORT).show()
+        },
+        enabled = !saved,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(if (saved) "Saved to Pictures/$saveFolder" else "Save to gallery")
       }
       val displayBmp = if (showOriginal) inBmp else outBmp
       Image(
@@ -552,7 +554,7 @@ class RestoreTask @Inject constructor() : CustomTask {
   override fun MainScreen(data: Any) {
     val selected = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
     val asset = selected.localModelFilePathOverride.ifEmpty { "restore_models/nafnet_gopro_fp16.tflite" }
-    ImageProcessingScreen("Restore Image") { ctx, bmp ->
+    ImageProcessingScreen("Restore Image", "Restored") { ctx, bmp ->
       val out = TfliteImageToImageHelper.processImageToImage(ctx, asset, bmp)
       out to "Restored with ${selected.name} (${out.width}×${out.height})."
     }
@@ -586,7 +588,7 @@ class UpscaleTask @Inject constructor() : CustomTask {
   override fun MainScreen(data: Any) {
     val selected = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
     val asset = selected.localModelFilePathOverride.ifEmpty { "upscale_models/xlsr.tflite" }
-    ImageProcessingScreen("Upscale 4×") { ctx, bmp ->
+    ImageProcessingScreen("Upscale 4×", "Upscaled") { ctx, bmp ->
       val out = TfliteImageToImageHelper.processImageToImage(ctx, asset, bmp)
       out to "Upscaled to ${out.width}×${out.height} using ${selected.name}."
     }
