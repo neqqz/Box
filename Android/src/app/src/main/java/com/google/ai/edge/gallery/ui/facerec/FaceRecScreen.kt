@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -28,11 +29,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +67,12 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val uiState by viewModel.uiState.collectAsState()
+  val prefs = remember { context.getSharedPreferences("box_settings", Context.MODE_PRIVATE) }
+  var showSettings by remember { mutableStateOf(false) }
+  var strictness by remember { mutableFloatStateOf(prefs.getFloat("facerec_strictness", 0.55f)) }
+  var frontCam by remember { mutableStateOf(prefs.getBoolean("facerec_front_camera", false)) }
+  var showMatchPct by remember { mutableStateOf(prefs.getBoolean("facerec_show_match_pct", true)) }
+  var showFaceMesh by remember { mutableStateOf(prefs.getBoolean("facerec_show_mesh", false)) }
   var faceToSave by remember { mutableStateOf<RecognizedFace?>(null) }
   var nameInput by remember { mutableStateOf("") }
   var confirmClear by remember { mutableStateOf(false) }
@@ -93,9 +103,66 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
         Icon(Icons.Rounded.AddAPhoto, contentDescription = null)
         Text(" Choose photo")
       }
-      if (uiState.savedFaces.isNotEmpty()) {
-        OutlinedButton(onClick = { confirmClear = true }) {
-          Text("Clear all (${uiState.savedFaces.size})")
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (uiState.savedFaces.isNotEmpty()) {
+          OutlinedButton(onClick = { confirmClear = true }) {
+            Text("Clear all (${uiState.savedFaces.size})")
+          }
+        }
+        IconButton(onClick = { showSettings = !showSettings }) {
+          Icon(Icons.Rounded.Settings, contentDescription = "Settings")
+        }
+      }
+    }
+
+    if (showSettings) {
+      Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Text("Match strictness: ${(strictness * 100).toInt()}%", style = MaterialTheme.typography.titleSmall)
+          Text(
+            "Higher = stricter (fewer false matches). 55% is the calibrated default.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Slider(
+            value = strictness,
+            onValueChange = {
+              strictness = it
+              prefs.edit().putFloat("facerec_strictness", it).apply()
+            },
+            valueRange = 0.30f..0.85f,
+          )
+          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Default to front camera", modifier = Modifier.weight(1f))
+            Switch(checked = frontCam, onCheckedChange = {
+              frontCam = it
+              prefs.edit().putBoolean("facerec_front_camera", it).apply()
+            })
+          }
+          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Show match %", modifier = Modifier.weight(1f))
+            Switch(checked = showMatchPct, onCheckedChange = {
+              showMatchPct = it
+              prefs.edit().putBoolean("facerec_show_match_pct", it).apply()
+            })
+          }
+          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Show face mesh (live)")
+              Text(
+                "Overlays the 468-point mesh — slower per frame.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(checked = showFaceMesh, onCheckedChange = {
+              showFaceMesh = it
+              prefs.edit().putBoolean("facerec_show_mesh", it).apply()
+            })
+          }
         }
       }
     }

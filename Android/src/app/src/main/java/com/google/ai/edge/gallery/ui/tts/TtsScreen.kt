@@ -95,8 +95,9 @@ fun TtsScreen(model: Model) {
     ) {
       Button(
         onClick = {
-          val engine = model.instance as? BoxTtsEngine
-          if (engine == null) {
+          val ttsEngine = model.instance as? BoxTtsEngine
+          val supertonicEngine = model.instance as? com.google.ai.edge.gallery.engine.SupertonicEngine
+          if (ttsEngine == null && supertonicEngine == null) {
             status = "TTS model not initialized."
             return@Button
           }
@@ -104,11 +105,13 @@ fun TtsScreen(model: Model) {
             isGenerating = true
             status = "Synthesizing…"
             val samples = withContext(Dispatchers.Default) {
-              engine.synthesize(text, sid = speakerId, speed = speed)
+              ttsEngine?.synthesize(text, sid = speakerId, speed = speed)
+                ?: supertonicEngine?.synthesize(text, sid = speakerId, speed = speed)
             }
+            val sr = ttsEngine?.sampleRate ?: supertonicEngine?.sampleRate ?: 24000
             if (samples != null && samples.isNotEmpty()) {
-              status = "Playing (${samples.size / engine.sampleRate}s)"
-              withContext(Dispatchers.IO) { playPcm(samples, engine.sampleRate) }
+              status = "Playing (${samples.size / sr}s)"
+              withContext(Dispatchers.IO) { playPcm(samples, sr) }
               status = "Done"
             } else {
               status = "Synthesis failed."

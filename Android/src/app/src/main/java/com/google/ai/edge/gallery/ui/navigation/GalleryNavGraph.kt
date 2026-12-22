@@ -457,7 +457,11 @@ fun GalleryNavHost(
   if (data != null) {
     intent.data = null
     Log.d(TAG, "navigation link clicked: $data")
-    if (data.toString().startsWith("com.google.ai.edge.gallery://model/")) {
+    val linkStr = data.toString()
+    if (
+      linkStr.startsWith("com.box.gallery://model/") ||
+        linkStr.startsWith("com.google.ai.edge.gallery://model/")
+    ) {
       if (data.pathSegments.size >= 2) {
         val taskId = data.pathSegments.get(data.pathSegments.size - 2)
         val modelName = data.pathSegments.last()
@@ -467,8 +471,27 @@ fun GalleryNavHost(
       } else {
         Log.e(TAG, "Malformed deep link URI received: $data")
       }
-    } else if (data.toString() == "com.google.ai.edge.gallery://global_model_manager") {
+    } else if (
+      linkStr == "com.box.gallery://global_model_manager" ||
+        linkStr == "com.google.ai.edge.gallery://global_model_manager"
+    ) {
       navController.navigate(ROUTE_MODEL_MANAGER)
+    } else if (linkStr == "com.box.gallery://shortcut/llm_chat") {
+      val task = modelManagerViewModel.getTaskById(BuiltInTaskId.LLM_CHAT)
+      val firstModel = task?.models?.firstOrNull()
+      if (firstModel != null) {
+        navController.navigate("$ROUTE_MODEL/${BuiltInTaskId.LLM_CHAT}/${firstModel.name}?autoResume=false")
+      } else {
+        navController.navigate(ROUTE_MODEL_LIST)
+      }
+    } else if (linkStr == "com.box.gallery://shortcut/box_assist") {
+      val task = modelManagerViewModel.getTaskById(BuiltInTaskId.BOX_ASSIST)
+      val firstModel = task?.models?.firstOrNull()
+      if (firstModel != null) {
+        navController.navigate("$ROUTE_MODEL/${BuiltInTaskId.BOX_ASSIST}/${firstModel.name}")
+      } else {
+        navController.navigate(ROUTE_MODEL_LIST)
+      }
     }
   }
 }

@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -14,8 +15,11 @@ import android.media.MediaRecorder
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,11 +35,13 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -146,6 +152,9 @@ fun SenseVoiceScreen(model: Model) {
   var isTranscribing by remember { mutableStateOf(false) }
   var transcript by remember { mutableStateOf("") }
   var status by remember { mutableStateOf("Tap Start Recording to speak.") }
+  var showPunctuation by remember { mutableStateOf(true) }
+  var showEmotion by remember { mutableStateOf(false) }
+  var showAudioEvents by remember { mutableStateOf(false) }
   var recordJob by remember { mutableStateOf<Job?>(null) }
   val recordedSamples = remember { mutableListOf<Float>() }
 
@@ -172,6 +181,26 @@ fun SenseVoiceScreen(model: Model) {
   ) {
     Text("SenseVoice Multilingual ASR", style = MaterialTheme.typography.titleMedium)
     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      FilterChip(
+        selected = showPunctuation,
+        onClick = { showPunctuation = !showPunctuation },
+        label = { Text("Punctuation & numbers") },
+      )
+      FilterChip(
+        selected = showEmotion,
+        onClick = { showEmotion = !showEmotion },
+        label = { Text("Show emotion") },
+      )
+      FilterChip(
+        selected = showAudioEvents,
+        onClick = { showAudioEvents = !showAudioEvents },
+        label = { Text("Show audio events") },
+      )
+    }
 
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
       Button(
@@ -344,7 +373,7 @@ fun SoundGenScreen(
       minLines = 2,
     )
 
-    Text("Duration: ${durationSec.toInt()} s", style = MaterialTheme.typography.labelMedium)
+    Text("Length: ${durationSec.toInt()}s", style = MaterialTheme.typography.labelMedium)
     Slider(value = durationSec, onValueChange = { durationSec = it }, valueRange = 2f..maxDurationSec)
 
     Text("Diffusion steps: $steps", style = MaterialTheme.typography.labelMedium)
@@ -370,7 +399,7 @@ fun SoundGenScreen(
           }
           isGenerating = true
           progress = 0f
-          status = "Running text encoder & diffusion on GPU..."
+          status = "Generating… 0%"
           job = scope.launch(Dispatchers.Default) {
             try {
               val inShape = engine.coreModel.getInputTensor(0).shape()
@@ -390,7 +419,7 @@ fun SoundGenScreen(
                 val p = step.toFloat() / steps
                 withContext(Dispatchers.Main) {
                   progress = p
-                  status = "Step $step/$steps"
+                  status = "Generating… ${(p * 100).toInt()}%"
                 }
               }
               val decoded = if (engine.decodeModel != null) {
@@ -435,14 +464,45 @@ fun SoundGenScreen(
         }
         OutlinedButton(onClick = {
           scope.launch(Dispatchers.IO) {
-            val saved = saveWavToDownloads(context, samples, 44100, "Box_SoundGen_${System.currentTimeMillis()}.wav")
+            val savedErr = saveWavToDownloads(context, samples, 44100, "SoundGenHD_${System.currentTimeMillis()}.wav")
             withContext(Dispatchers.Main) {
-              status = if (saved) "Saved to Music/SoundGen" else "Failed to save WAV"
+              if (savedErr == null) {
+                status = "Saved to Music/SoundGen"
+                Toast.makeText(context, "Saved to Music/SoundGen", Toast.LENGTH_SHORT).show()
+              } else {
+                status = "Export failed: $savedErr"
+                Toast.makeText(context, "Export failed: $savedErr", Toast.LENGTH_SHORT).show()
+              }
             }
           }
         }) {
           Icon(Icons.Rounded.Save, contentDescription = null)
           Text("Save")
+        }
+        OutlinedButton(onClick = {
+          scope.launch(Dispatchers.IO) {
+            try {
+              val shareDir = File(context.cacheDir, "soundgenhd").apply { mkdirs() }
+              val outFile = File(shareDir, "SoundGenHD_${System.currentTimeMillis()}.wav")
+              outFile.writeBytes(encodeWavBytes(samples, 44100))
+              val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", outFile)
+              val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "audio/wav"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+              }
+              withContext(Dispatchers.Main) {
+                context.startActivity(Intent.createChooser(shareIntent, "Share audio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+              }
+            } catch (t: Throwable) {
+              withContext(Dispatchers.Main) {
+                Toast.makeText(context, "Share failed: ${t.message}", Toast.LENGTH_SHORT).show()
+              }
+            }
+          }
+        }) {
+          Icon(Icons.Rounded.Share, contentDescription = null)
+          Text("Share")
         }
       }
     }
@@ -490,44 +550,50 @@ private fun playFloatPcm(samples: FloatArray, sampleRate: Int) {
   track.release()
 }
 
-private fun saveWavToDownloads(context: Context, samples: FloatArray, sampleRate: Int, fileName: String): Boolean {
+private fun encodeWavBytes(samples: FloatArray, sampleRate: Int): ByteArray {
+  val dataSize = samples.size * 2
+  val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+    put("RIFF".toByteArray())
+    putInt(36 + dataSize)
+    put("WAVE".toByteArray())
+    put("fmt ".toByteArray())
+    putInt(16)
+    putShort(1)
+    putShort(1)
+    putInt(sampleRate)
+    putInt(sampleRate * 2)
+    putShort(2)
+    putShort(16)
+    put("data".toByteArray())
+    putInt(dataSize)
+  }.array()
+  val out = ByteArrayOutputStream(44 + dataSize)
+  out.write(header)
+  val sampleBuf = ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN)
+  for (s in samples) {
+    sampleBuf.clear()
+    sampleBuf.putShort((s.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort())
+    out.write(sampleBuf.array())
+  }
+  return out.toByteArray()
+}
+
+private fun saveWavToDownloads(context: Context, samples: FloatArray, sampleRate: Int, fileName: String): String? {
   return try {
-    val dataSize = samples.size * 2
-    val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-      put("RIFF".toByteArray())
-      putInt(36 + dataSize)
-      put("WAVE".toByteArray())
-      put("fmt ".toByteArray())
-      putInt(16)
-      putShort(1)
-      putShort(1)
-      putInt(sampleRate)
-      putInt(sampleRate * 2)
-      putShort(2)
-      putShort(16)
-      put("data".toByteArray())
-      putInt(dataSize)
-    }.array()
-    val pcmBytes = ByteArrayOutputStream(dataSize)
-    val sampleBuf = ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN)
-    for (s in samples) {
-      sampleBuf.clear()
-      sampleBuf.putShort((s.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort())
-      pcmBytes.write(sampleBuf.array())
-    }
+    val wavBytes = encodeWavBytes(samples, sampleRate)
     val values = ContentValues().apply {
       put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
       put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav")
       put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/SoundGen")
     }
-    val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+      ?: return "insert failed"
     context.contentResolver.openOutputStream(uri)?.use { out ->
-      out.write(header)
-      out.write(pcmBytes.toByteArray())
+      out.write(wavBytes)
     }
-    true
+    null
   } catch (t: Throwable) {
     Log.e(TAG, "saveWavToDownloads failed", t)
-    false
+    t.message ?: "unknown error"
   }
 }

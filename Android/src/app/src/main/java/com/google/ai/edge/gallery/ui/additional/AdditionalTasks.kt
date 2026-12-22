@@ -650,23 +650,19 @@ class SupertonicTask @Inject constructor() : CustomTask {
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
     coroutineScope.launch(Dispatchers.Default) {
-      val engine = BoxTtsEngine()
-      val modelFile = File(model.getPath(context))
-      val ok = engine.loadModel(
-        context = context,
-        modelDir = modelFile.parent ?: "",
-        modelName = modelFile.name,
-      )
+      val engine = com.google.ai.edge.gallery.engine.SupertonicEngine()
+      val modelDir = File(model.getPath(context)).parentFile
+      val ok = modelDir != null && engine.loadModel(modelDir)
       if (ok) {
         model.instance = engine
         onDone("")
       } else {
-        onDone("Failed to load Supertonic TTS model")
+        onDone("Failed to load Supertonic model")
       }
     }
   }
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
-    (model.instance as? BoxTtsEngine)?.release()
+    (model.instance as? com.google.ai.edge.gallery.engine.SupertonicEngine)?.release()
     model.instance = null
     onDone()
   }
