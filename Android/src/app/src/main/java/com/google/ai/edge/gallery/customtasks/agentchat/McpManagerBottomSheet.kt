@@ -162,36 +162,71 @@ fun McpManagerBottomSheet(
         ) {
           items(uiState.mcpServers, key = { it.server.url }) { item ->
             Card(modifier = Modifier.fillMaxWidth()) {
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    item.server.name.ifEmpty { item.server.url },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                  )
-                  Text(
-                    "${item.server.toolsCount} tools",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-                Switch(
-                  checked = item.server.enabled,
-                  onCheckedChange = { enabled ->
-                    mcpManagerViewModel.setServerEnabled(item.server.url, enabled)
-                  },
-                )
-                IconButton(
-                  onClick = { mcpManagerViewModel.removeServer(item.server.url) },
+              Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  Icon(
-                    Icons.Rounded.Delete,
-                    contentDescription = "Remove MCP server",
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      item.server.name.ifEmpty { item.server.url },
+                      style = MaterialTheme.typography.bodyMedium,
+                      fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                      "${item.server.toolsCount} tools",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                  Switch(
+                    checked = item.server.enabled,
+                    onCheckedChange = { enabled ->
+                      mcpManagerViewModel.setServerEnabled(item.server.url, enabled)
+                    },
                   )
+                  IconButton(
+                    onClick = { mcpManagerViewModel.removeServer(item.server.url) },
+                  ) {
+                    Icon(
+                      Icons.Rounded.Delete,
+                      contentDescription = "Remove MCP server",
+                    )
+                  }
+                }
+                item.server.toolsList.forEach { tool ->
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(tool.name, style = MaterialTheme.typography.bodySmall)
+                      if (tool.alwaysAllow) {
+                        Text(
+                          "Always allowed",
+                          style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.primary,
+                        )
+                      }
+                    }
+                    if (tool.alwaysAllow) {
+                      TextButton(
+                        onClick = {
+                          mcpManagerViewModel.setToolAlwaysAllow(item.server.url, tool.name, false)
+                        }
+                      ) {
+                        Text("Revoke")
+                      }
+                    }
+                    Switch(
+                      checked = tool.enabled,
+                      onCheckedChange = { enabled ->
+                        mcpManagerViewModel.setToolEnabled(item.server.url, tool.name, enabled)
+                      },
+                    )
+                  }
                 }
               }
             }

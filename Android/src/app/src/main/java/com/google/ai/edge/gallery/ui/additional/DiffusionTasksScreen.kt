@@ -83,11 +83,14 @@ fun initDiffusionGraphEngine(
     val mainPath = model.getPath(context)
     val mainFile = File(mainPath)
     val dir = mainFile.parentFile ?: throw IllegalStateException("Invalid model directory")
+    val graphFile =
+      if (mainFile.name.endsWith(".tflite")) mainFile
+      else dir.listFiles()?.firstOrNull { it.name.endsWith(".tflite") } ?: mainFile
     val opts = Interpreter.Options().setNumThreads(4)
-    val mainModel = Interpreter(mainFile, opts)
+    val mainModel = Interpreter(graphFile, opts)
     val extras = mutableMapOf<String, Interpreter>()
     dir.listFiles()?.forEach { file ->
-      if (file.absolutePath != mainFile.absolutePath && file.name.endsWith(".tflite")) {
+      if (file.absolutePath != graphFile.absolutePath && file.name.endsWith(".tflite")) {
         extras[file.name] = Interpreter(file, opts)
       }
     }

@@ -53,7 +53,27 @@ class BoxAssistTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.AccessibilityNew,
     description = "Camera assistance for blind and low-vision users — spoken, on-device, offline, one download. Live mode calls out people and obstacles; Reading mode reads mail, labels and menus aloud; Describe mode answers questions about what the camera sees, and voice questions let you ask by speaking instead of tapping.",
     shortDescription = "Spoken camera assistance",
-    models = mutableListOf(simpleModel("Box Assist", "Live, Reading, and Describe spoken camera assistance.")),
+    models = mutableListOf(
+      Model(
+        name = "Box Assist",
+        info = "Spoken camera assistance for blind and low-vision users, fully on-device. One download includes everything: object detection and proximity sensing for Live mode, the vision model for Describe mode, and the speech model for voice questions. Reading mode needs no extra download. The size below is the real total for what's missing.",
+        learnMoreUrl = "https://huggingface.co/litert-community/yolox-m-litert",
+        url = "https://huggingface.co/litert-community/yolox-m-litert/resolve/main/yolox_m.tflite?download=true",
+        sizeInBytes = 51_042_192L,
+        downloadFileName = "yolox_m.tflite",
+        version = "main",
+        extraDataFiles = listOf(
+          ModelDataFile(
+            name = "midas",
+            url = "https://huggingface.co/litert-community/MiDaS-small/resolve/main/midas_small_256_fp16.tflite?download=true",
+            downloadFileName = "midas_small_256_fp16.tflite",
+            sizeInBytes = 33_507_904L,
+          )
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
     coroutineScope.launch(Dispatchers.Default) {
@@ -186,7 +206,44 @@ class IrisTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.AutoAwesome,
     description = "Text-to-image with Speridlabs' iris-3b Turbo, a 3B pixel-space diffusion transformer with a Qwen3-VL-4B text encoder, running fully on the phone GPU via 20 LiteRT graphs. 768×768, 4 steps, a few minutes per image, ~5GB of memory while it works. ~13.7GB one-time download; nothing leaves your device.",
     shortDescription = "iris-3b on-device text-to-image",
-    models = mutableListOf(simpleModel("iris-3b Turbo", "768×768, 4 steps (~13.7 GB).", 13_700_000_000L)),
+    models = mutableListOf(
+      Model(
+        name = "iris-3b Turbo",
+        info = "Creates 768×768 images from a description, entirely on your phone — the highest resolution of Box's image generators. Speridlabs' iris-3b Turbo draws pixels directly in 4 steps. It is a serious commitment: a 13.7 GB download, a few minutes per picture, and around 5 GB of memory while it works, so it is meant for phones with 12 GB of RAM or more. Close other apps first.",
+        learnMoreUrl = "https://huggingface.co/litert-community/iris-3b-Turbo-LiteRT",
+        url = "https://huggingface.co/litert-community/iris-3b-Turbo-LiteRT/resolve/907ef7cdfbd476cfd37118fe3fc26741a00ea881/model/iris3b_config.json?download=true",
+        sizeInBytes = 19_020L,
+        downloadFileName = "iris3b_config.json",
+        version = "907ef7c",
+        extraDataFiles = listOf(
+          irisDataFile("iris_dit_adapter_f16w_dit.tflite", 500_935_504L),
+          irisDataFile("iris_dit_dual0_f16w_dit.tflite", 908_769_344L),
+          irisDataFile("iris_dit_dual1_f16w_dit.tflite", 904_826_192L),
+          irisDataFile("iris_dit_dual2_f16w_dit.tflite", 603_218_928L),
+          irisDataFile("iris_dit_pixel_f16w_dit.tflite", 472_337_056L),
+          irisDataFile("iris_dit_single0_f16w_dit.tflite", 904_848_944L),
+          irisDataFile("iris_dit_single1_f16w_dit.tflite", 904_848_944L),
+          irisDataFile("iris_dit_single2_f16w_dit.tflite", 603_233_696L),
+          irisDataFile("iris_embed_bf16.f32", 777_912_320L),
+          irisDataFile("iris_host.f32", 58_658_832L),
+          irisDataFile("iris_te_c00_f16w.tflite", 403_776_672L),
+          irisDataFile("iris_te_c01_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c02_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c03_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c04_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c05_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c06_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c07_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c08_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c09_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c10_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_te_c11_f16w.tflite", 605_663_872L),
+          irisDataFile("iris_tokenizer.json", 6_649_288L),
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
     coroutineScope.launch(Dispatchers.Default) {
@@ -210,6 +267,20 @@ class IrisTask @Inject constructor() : CustomTask {
   }
 }
 
+private fun irisDataFile(name: String, sizeInBytes: Long) = ModelDataFile(
+  name = name,
+  url = "https://huggingface.co/litert-community/iris-3b-Turbo-LiteRT/resolve/907ef7cdfbd476cfd37118fe3fc26741a00ea881/model/$name?download=true",
+  downloadFileName = name,
+  sizeInBytes = sizeInBytes,
+)
+
+private fun zImageDataFile(sizeInBytes: Long, name: String, baseUrl: String, remotePath: String) = ModelDataFile(
+  name = name,
+  url = "$baseUrl/$remotePath?download=true",
+  downloadFileName = name,
+  sizeInBytes = sizeInBytes,
+)
+
 class ZImageTask @Inject constructor() : CustomTask {
   override val task: Task = Task(
     id = BuiltInTaskId.Z_IMAGE,
@@ -218,7 +289,37 @@ class ZImageTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.AutoAwesome,
     description = "Text-to-image with Alibaba Tongyi's Z-Image-Turbo 6B diffusion transformer via chunked LiteRT graphs.",
     shortDescription = "Z-Image on-device text-to-image",
-    models = mutableListOf(simpleModel("Z-Image-Turbo 6B", "256×256, 9 steps (~10.6 GB).", 10_600_000_000L)),
+    models = mutableListOf(
+      Model(
+        name = "Z-Image Turbo 6B",
+        info = "Creates images from a description, entirely on your phone. Alibaba's Z-Image Turbo, a big 6B model, so quality is high — but it is a serious commitment: a 10.6 GB download and several minutes per picture, with the first one slower still while it warms up. Produces 256×256 images. If FLUX.2 klein is already installed, 0.8 GB of this is shared with it.",
+        learnMoreUrl = "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT",
+        url = "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main/qwen_enc.tflite?download=true",
+        sizeInBytes = 3_547_652_208L,
+        downloadFileName = "qwen_enc.tflite",
+        version = "main",
+        extraDataFiles = listOf(
+          zImageDataFile(308_272L, "z_embx.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "z_embx.tflite"),
+          zImageDataFile(363_386_160L, "z_refx.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "z_refx.tflite"),
+          zImageDataFile(9_906_096L, "z_embc.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "z_embc.tflite"),
+          zImageDataFile(355_025_040L, "z_refc.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "z_refc.tflite"),
+          zImageDataFile(908_480_960L, "zc_main0.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "zc_main0.tflite"),
+          zImageDataFile(908_480_960L, "zc_main1.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "zc_main1.tflite"),
+          zImageDataFile(908_480_960L, "zc_main2.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "zc_main2.tflite"),
+          zImageDataFile(908_480_960L, "zc_main3.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "zc_main3.tflite"),
+          zImageDataFile(908_480_960L, "zc_main4.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "zc_main4.tflite"),
+          zImageDataFile(908_480_960L, "zc_main5.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "zc_main5.tflite"),
+          zImageDataFile(1_295_936L, "zc_final.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "zc_final.tflite"),
+          zImageDataFile(50_139_872L, "zvae.tflite", "https://huggingface.co/litert-community/Z-Image-Turbo-LiteRT/resolve/main", "zvae.tflite"),
+          zImageDataFile(777_912_320L, "qwen_embed_fp16.bin", "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main", "tokenizer/qwen_embed_fp16.bin"),
+          zImageDataFile(1_521_491L, "qwen_vocab.txt", "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main", "tokenizer/qwen_vocab.txt"),
+          zImageDataFile(1_671_838L, "qwen_merges.txt", "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main", "tokenizer/qwen_merges.txt"),
+          zImageDataFile(547L, "qwen_special.txt", "https://huggingface.co/litert-community/FLUX.2-klein-4B-LiteRT/resolve/main", "tokenizer/qwen_special.txt"),
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
     coroutineScope.launch(Dispatchers.Default) {
@@ -301,7 +402,18 @@ class SketchTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.Brush,
     description = "Turn a portrait photo into a pencil line drawing, on-device and fully offline. Works best on a single, well-lit face looking at the camera.",
     shortDescription = "Portrait photo to pencil sketch",
-    models = mutableListOf(simpleModel("Pencil Sketch", "Portrait photo to pencil sketch.")),
+    models = mutableListOf(
+      Model(
+        name = "Portrait Sketch",
+        info = "Redraws a portrait photo as a pencil line drawing. Works best on a single face looking at the camera and reasonably well lit — group shots and full-body photos give muddier results. 168 MB · Apache-2.0.",
+        url = "https://huggingface.co/litert-community/U2Net-Portrait-Sketch-LiteRT/resolve/2a684be57bc7cc104806868f89ff561f81a2e172/portrait.tflite?download=true",
+        sizeInBytes = 176_124_376L,
+        downloadFileName = "portrait.tflite",
+        version = "2a684be57bc7cc104806868f89ff561f81a2e172",
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
@@ -321,7 +433,26 @@ class SenseVoiceTask @Inject constructor() : CustomTask {
     icon = Icons.Outlined.GraphicEq,
     description = "Fast multilingual speech-to-text using SenseVoice (Chinese, English, Japanese, Korean, Cantonese). Roughly 5× faster than Whisper and fully offline — audio never leaves your device.",
     shortDescription = "Fast multilingual speech-to-text (~5× Whisper)",
-    models = mutableListOf(simpleModel("SenseVoice Small", "Fast offline multilingual ASR.")),
+    models = mutableListOf(
+      Model(
+        name = "SenseVoice (multilingual)",
+        info = "Turns speech into text, in Chinese, English, Japanese, Korean and Cantonese. Around five times faster than Whisper and runs on the processor rather than the graphics chip, so it is a good everyday choice for these languages. About 234 MB.",
+        url = "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx?download=true",
+        sizeInBytes = 234_000_000L,
+        downloadFileName = "model.int8.onnx",
+        version = "2024-07-17",
+        extraDataFiles = listOf(
+          ModelDataFile(
+            name = "tokens",
+            url = "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/tokens.txt?download=true",
+            downloadFileName = "tokens.txt",
+            sizeInBytes = 309_000L,
+          )
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
     coroutineScope.launch(Dispatchers.Default) {
@@ -358,7 +489,7 @@ class SoundGenTask @Inject constructor() : CustomTask {
     models = mutableListOf(
       Model(
         name = "SoundGen",
-        info = "On-device text-to-audio (~1.1 GB).",
+        info = "On-device text-to-audio — describe a sound or piece of music and generate it offline. Downloads ~1.1GB on first use.",
         url = "https://huggingface.co/jegly/audio/resolve/main/dit_model.tflite",
         sizeInBytes = 344_293_232L,
         downloadFileName = "sg_core.litert",
@@ -405,7 +536,7 @@ class SoundGenHdTask @Inject constructor() : CustomTask {
     models = mutableListOf(
       Model(
         name = "SoundGen HD",
-        info = "High-quality text-to-audio (up to ~24s, ~2.1 GB).",
+        info = "Higher-quality on-device text-to-audio — describe a sound or piece of music and generate it offline (up to ~24s). Downloads ~2.1GB on first use; generation takes ~1 minute.",
         url = "https://huggingface.co/jegly/noise/resolve/main/dit_L256_int8.tflite",
         sizeInBytes = 1_468_553_968L,
         downloadFileName = "sghd_core.litert",
@@ -452,7 +583,7 @@ class SoundGenHdLongTask @Inject constructor() : CustomTask {
     models = mutableListOf(
       Model(
         name = "SoundGen HD Long",
-        info = "Long-form HD text-to-audio (up to ~3 min, ~2.1 GB).",
+        info = "Same high quality, much longer clips — up to ~3 minutes, fully offline. Downloads ~2.1GB on first use. Generation is slow (~10-15 minutes per clip) — best for long-form pieces.",
         url = "https://huggingface.co/jegly/noise/resolve/main/dit_L2048_int8.tflite",
         sizeInBytes = 1_469_012_720L,
         downloadFileName = "sghd_core.litert",
@@ -494,9 +625,28 @@ class SupertonicTask @Inject constructor() : CustomTask {
     label = "Supertonic",
     category = Category.VOICE,
     icon = Icons.Outlined.RecordVoiceOver,
-    description = "Lightning-fast on-device text-to-speech using Supertonic (~66M params, fully offline).",
+    description = "Lightning-fast on-device text-to-speech using Supertonic (English, Korean, Spanish, Portuguese, French). Multiple built-in voices, ~66M params, fully offline — text never leaves your device.",
     shortDescription = "Fast multilingual text-to-speech",
-    models = mutableListOf(simpleModel("Supertonic 66M", "Fast multilingual offline TTS.")),
+    models = mutableListOf(
+      Model(
+        name = "Supertonic (multilingual)",
+        info = "Reads text aloud, very quickly. A small, fast voice engine with several built-in voices in English, Korean, Spanish, Portuguese and French. Works completely offline. About 96 MB in total.",
+        url = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/vector_estimator.int8.onnx?download=true",
+        sizeInBytes = 40_686_657L,
+        downloadFileName = "vector_estimator.int8.onnx",
+        version = "2026-03-06",
+        extraDataFiles = listOf(
+          ModelDataFile(name = "text_encoder", url = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/text_encoder.int8.onnx?download=true", downloadFileName = "text_encoder.int8.onnx", sizeInBytes = 27_431_318L),
+          ModelDataFile(name = "vocoder", url = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/vocoder.int8.onnx?download=true", downloadFileName = "vocoder.int8.onnx", sizeInBytes = 25_977_132L),
+          ModelDataFile(name = "duration_predictor", url = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/duration_predictor.int8.onnx?download=true", downloadFileName = "duration_predictor.int8.onnx", sizeInBytes = 1_521_526L),
+          ModelDataFile(name = "voice", url = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/voice.bin?download=true", downloadFileName = "voice.bin", sizeInBytes = 517_168L),
+          ModelDataFile(name = "unicode_indexer", url = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/unicode_indexer.bin?download=true", downloadFileName = "unicode_indexer.bin", sizeInBytes = 262_144L),
+          ModelDataFile(name = "tts_json", url = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/tts.json?download=true", downloadFileName = "tts.json", sizeInBytes = 8_699L),
+        ),
+        showBenchmarkButton = false,
+        showRunAgainButton = false,
+      )
+    ),
   )
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
     coroutineScope.launch(Dispatchers.Default) {

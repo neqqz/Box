@@ -151,6 +151,40 @@ class McpManagerViewModel @Inject constructor(
     }
   }
 
+  fun setToolEnabled(serverUrl: String, toolName: String, enabled: Boolean) {
+    viewModelScope.launch(Dispatchers.IO) {
+      mcpServersDataStore.updateData { current ->
+        val updated = current.mcpServerList.map { s ->
+          if (s.url == serverUrl) {
+            val tools = s.toolsList.map { t ->
+              if (t.name == toolName) t.toBuilder().setEnabled(enabled).build() else t
+            }
+            s.toBuilder().clearTools().addAllTools(tools).build()
+          } else s
+        }
+        McpServers.newBuilder().addAllMcpServer(updated).build()
+      }
+      loadServers()
+    }
+  }
+
+  fun setToolAlwaysAllow(serverUrl: String, toolName: String, alwaysAllow: Boolean) {
+    viewModelScope.launch(Dispatchers.IO) {
+      mcpServersDataStore.updateData { current ->
+        val updated = current.mcpServerList.map { s ->
+          if (s.url == serverUrl) {
+            val tools = s.toolsList.map { t ->
+              if (t.name == toolName) t.toBuilder().setAlwaysAllow(alwaysAllow).build() else t
+            }
+            s.toBuilder().clearTools().addAllTools(tools).build()
+          } else s
+        }
+        McpServers.newBuilder().addAllMcpServer(updated).build()
+      }
+      loadServers()
+    }
+  }
+
   fun removeServer(url: String) {
     viewModelScope.launch(Dispatchers.IO) {
       dataStoreRepository.deleteMcpAuth(url)
@@ -162,16 +196,46 @@ class McpManagerViewModel @Inject constructor(
     }
   }
 
+  /**
+   * Returns all enabled tools from enabled servers. When multiple servers expose a tool with the
+   * same name, disambiguates each as `name@xxxxxxxx` using the first 4 bytes of SHA-256(serverUrl)
+   * so the raw URL is never exposed to the model (APK 3.5.8 #213).
+   */
+  fun getExposedTools(): List<Pair<String, Pair<McpServerUiModel, McpTool>>> {
+    val enabledPairs = _uiState.value.mcpServers
+      .filter { it.server.enabled }
+      .flatMap { model ->
+        model.server.toolsList
+          .filter { it.enabled }
+          .map { tool -> model to tool }
+      }
+    val counts = enabledPairs.groupingBy { it.second.name }.eachCount()
+    val md = java.security.MessageDigest.getInstance("SHA-256")
+    return enabledPairs.map { pair ->
+      val name = pair.second.name
+      val exposed = if ((counts[name] ?: 0) > 1) {
+        val hashPrefix = md.digest(pair.first.server.url.toByteArray(Charsets.UTF_8))
+          .take(4)
+          .joinToString("") { String.format("%02x", it) }
+        "$name@$hashPrefix"
+      } else {
+        name
+      }
+      exposed to pair
+    }
+  }
+
+  fun findTool(exposedName: String): Pair<McpServerUiModel, McpTool>? {
+    val matches = getExposedTools().filter { it.first == exposedName }
+    return if (matches.size == 1) matches[0].second else null
+  }
+
   suspend fun callTool(toolName: String, inputJson: String): Map<String, String> {
     if (!McpSettings.isEnabled.value) {
       return mapOf("error" to "MCP is disabled")
     }
-    val target = _uiState.value.mcpServers
-      .filter { it.server.enabled }
-      .firstNotNullOfOrNull { model ->
-        val tool = model.server.toolsList.find { it.enabled && it.name == toolName }
-        if (tool != null) model to tool else null
-      } ?: return mapOf("error" to "MCP tool '$toolName' not found or disabled")
+    val target = findTool(toolName)
+      ?: return mapOf("error" to "MCP tool '$toolName' not found or disabled")
 
     return try {
       val httpClient = HttpClient(OkHttp) {
@@ -185,7 +249,7 @@ class McpManagerViewModel @Inject constructor(
       } catch (_: Exception) {
         JsonObject(emptyMap())
       }
-      val res = client.callTool(name = toolName, arguments = args)
+      val res = client.callTool(name = target.second.name, arguments = args)
       client.close()
       httpClient.close()
       mapOf("result" to (res?.content?.joinToString("\n") { it.toString() } ?: ""))
