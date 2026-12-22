@@ -21,16 +21,21 @@ jobs:
           sudo pip3 install --break-system-packages 'meson>=1.5'
           meson --version
 
+      - uses: actions/cache@v4
+        id: mesa
+        with:
+          path: mesa.tar.gz
+          key: mesa-src-${{ env.MESA_VERSION }}
+
       - name: Download Mesa source
         run: |
-          if curl -fL --connect-timeout 30 --retry 2 -o mesa.tar.xz "https://archive.mesa3d.org/mesa-${MESA_VERSION}.tar.xz"; then
-            tar xf mesa.tar.xz
-          else
-            # archive.mesa3d.org is sometimes unreachable from runners; GitHub mirror has the same tag
-            curl -fL --retry 3 -o mesa.tar.gz "https://github.com/mesa3d/mesa/archive/refs/tags/mesa-${MESA_VERSION}.tar.gz"
-            tar xf mesa.tar.gz
-            mv "mesa-mesa-${MESA_VERSION}" "mesa-${MESA_VERSION}"
+          # archive.mesa3d.org is sometimes unreachable from runners; freedesktop GitLab has the same tag
+          if [ ! -f mesa.tar.gz ]; then
+            curl -fL --connect-timeout 30 --retry 3 -o mesa.tar.gz "https://gitlab.freedesktop.org/mesa/mesa/-/archive/mesa-${MESA_VERSION}/mesa-mesa-${MESA_VERSION}.tar.gz" ||
+              curl -fL --connect-timeout 30 --retry 3 -o mesa.tar.gz "https://archive.mesa3d.org/mesa-${MESA_VERSION}.tar.xz"
           fi
+          mkdir "mesa-${MESA_VERSION}"
+          tar xf mesa.tar.gz --strip-components=1 -C "mesa-${MESA_VERSION}"
 
       - name: Write NDK cross file
         run: |
