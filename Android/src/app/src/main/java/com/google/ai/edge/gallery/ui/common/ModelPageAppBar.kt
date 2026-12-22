@@ -222,8 +222,8 @@ fun ModelPageAppBar(
   if (showResetConfirmDialog) {
     AlertDialog(
       onDismissRequest = { showResetConfirmDialog = false },
-      title = { Text("Clear chat?") },
-      text = { Text("This will clear the current conversation and reset the model session.") },
+      title = { Text("Clear conversation?") },
+      text = { Text("This will reset the current conversation and cannot be undone.") },
       confirmButton = {
         Button(
           onClick = {

@@ -1,5 +1,7 @@
 package com.google.ai.edge.gallery.customtasks.agentchat
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +50,17 @@ fun McpManagerBottomSheet(
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val uiState by mcpManagerViewModel.uiState.collectAsState()
   val mcpEnabled by McpSettings.isEnabled.collectAsState()
+  var pendingMcp by remember { mutableStateOf<Boolean?>(null) }
+  pendingMcp?.let { target ->
+    McpConfirmDialog(
+      enable = target,
+      onDismiss = { pendingMcp = null },
+      onConfirm = {
+        McpSettings.setEnabled(context, target)
+        pendingMcp = null
+      },
+    )
+  }
 
   var serverUrl by remember { mutableStateOf("") }
   var bearerToken by remember { mutableStateOf("") }
@@ -80,7 +93,7 @@ fun McpManagerBottomSheet(
         }
         Switch(
           checked = mcpEnabled,
-          onCheckedChange = { McpSettings.setEnabled(context, it) },
+          onCheckedChange = { pendingMcp = it },
         )
       }
 
@@ -189,4 +202,22 @@ fun McpManagerBottomSheet(
       Spacer(modifier = Modifier.height(12.dp))
     }
   }
+}
+
+@Composable
+internal fun McpConfirmDialog(enable: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(if (enable) "Enable MCP?" else "Disable MCP?") },
+    text =
+      if (enable) {
+        {
+          Text(
+            "MCP lets the model use external tools provided by servers you configure. Box will make network calls to those servers when the model invokes a tool. Only add MCP servers you trust. You can disable this at any time."
+          )
+        }
+      } else null,
+    confirmButton = { TextButton(onClick = onConfirm) { Text(if (enable) "Enable" else "Disable") } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+  )
 }

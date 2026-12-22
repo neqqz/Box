@@ -438,6 +438,42 @@ fun SettingsDialog(
           ) {
             val offlineEnabled = com.google.ai.edge.gallery.security.OfflineMode.isEnabled.collectAsState()
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              var confirmOffline by remember { mutableStateOf(false) }
+              var pendingMcp by remember { mutableStateOf<Boolean?>(null) }
+              if (confirmOffline) {
+                androidx.compose.material3.AlertDialog(
+                  onDismissRequest = { confirmOffline = false },
+                  title = { Text("Offline mode") },
+                  text = { Text("Enabling Hard Offline Mode will disable MCP. Continue?") },
+                  confirmButton = {
+                    androidx.compose.material3.TextButton(
+                      onClick = {
+                        McpSettings.setEnabled(context, false)
+                        com.google.ai.edge.gallery.security.OfflineMode.setEnabled(context, true)
+                        confirmOffline = false
+                      }
+                    ) {
+                      Text("Continue")
+                    }
+                  },
+                  dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { confirmOffline = false }) {
+                      Text("Cancel")
+                    }
+                  },
+                )
+              }
+              pendingMcp?.let { target ->
+                com.google.ai.edge.gallery.customtasks.agentchat.McpConfirmDialog(
+                  enable = target,
+                  onDismiss = { pendingMcp = null },
+                  onConfirm = {
+                    McpSettings.setEnabled(context, target)
+                    pendingMcp = null
+                  },
+                )
+              }
+
               // ---- Offline mode toggle ----
               Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
                 Text(
@@ -461,7 +497,11 @@ fun SettingsDialog(
                   androidx.compose.material3.Switch(
                     checked = offlineEnabled.value,
                     onCheckedChange = {
-                      com.google.ai.edge.gallery.security.OfflineMode.setEnabled(context, it)
+                      if (it && McpSettings.isEnabled.value) {
+                        confirmOffline = true
+                      } else {
+                        com.google.ai.edge.gallery.security.OfflineMode.setEnabled(context, it)
+                      }
                     },
                   )
                 }
@@ -495,9 +535,7 @@ fun SettingsDialog(
                   androidx.compose.material3.Switch(
                     checked = mcpEnabled && !offlineEnabled.value,
                     enabled = !offlineEnabled.value,
-                    onCheckedChange = { enabled ->
-                      McpSettings.setEnabled(context, enabled)
-                    },
+                    onCheckedChange = { enabled -> pendingMcp = enabled },
                   )
                 }
               }

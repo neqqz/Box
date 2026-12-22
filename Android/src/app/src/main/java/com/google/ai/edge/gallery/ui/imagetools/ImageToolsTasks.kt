@@ -281,6 +281,7 @@ private fun MiganInpaintScreen() {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var inputBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var originalBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var outputBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var brushSize by remember { mutableFloatStateOf(40f) }
   var isProcessing by remember { mutableStateOf(false) }
@@ -296,6 +297,7 @@ private fun MiganInpaintScreen() {
     if (uri != null) {
       val src = ImageDecoder.createSource(context.contentResolver, uri)
       inputBitmap = ImageDecoder.decodeBitmap(src).copy(Bitmap.Config.ARGB_8888, false)
+      originalBitmap = inputBitmap
       outputBitmap = null
       strokes.clear()
       statusText = ""
@@ -313,7 +315,7 @@ private fun MiganInpaintScreen() {
       OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
         Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Pick Image")
+        Text(if (inputBitmap == null) "Choose image" else "Choose a different image")
       }
       OutlinedButton(
         onClick = {
@@ -407,7 +409,26 @@ private fun MiganInpaintScreen() {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text("Result", fontWeight = FontWeight.SemiBold)
+        OutlinedButton(
+          onClick = {
+            inputBitmap = outBmp
+            outputBitmap = null
+            strokes.clear()
+            statusText = ""
+          }
+        ) {
+          Text("Erase more")
+        }
+        OutlinedButton(
+          onClick = {
+            inputBitmap = originalBitmap
+            outputBitmap = null
+            strokes.clear()
+            statusText = ""
+          }
+        ) {
+          Text("Reset to Original")
+        }
         OutlinedButton(
           onClick = {
             val saved = saveBitmapToGallery(context, outBmp, "box_inpaint")
