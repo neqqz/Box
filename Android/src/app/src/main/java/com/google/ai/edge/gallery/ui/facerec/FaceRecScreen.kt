@@ -65,6 +65,8 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
   val uiState by viewModel.uiState.collectAsState()
   var faceToSave by remember { mutableStateOf<RecognizedFace?>(null) }
   var nameInput by remember { mutableStateOf("") }
+  var confirmClear by remember { mutableStateOf(false) }
+  var idToDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
 
   val imagePicker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.GetContent()
@@ -89,11 +91,11 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
     ) {
       Button(onClick = { imagePicker.launch("image/*") }, enabled = !uiState.isProcessing) {
         Icon(Icons.Rounded.AddAPhoto, contentDescription = null)
-        Text(" Pick Photo")
+        Text(" Choose photo")
       }
       if (uiState.savedFaces.isNotEmpty()) {
-        OutlinedButton(onClick = { viewModel.deleteAllFaces() }) {
-          Text("Clear All (${uiState.savedFaces.size})")
+        OutlinedButton(onClick = { confirmClear = true }) {
+          Text("Clear all (${uiState.savedFaces.size})")
         }
       }
     }
@@ -140,7 +142,9 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
         }
       }
 
-      if (uiState.savedFaces.isNotEmpty()) {
+      if (uiState.savedFaces.isEmpty()) {
+        item { Text("No saved faces yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      } else {
         item {
           Text("Saved Faces", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
@@ -152,7 +156,7 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
               horizontalArrangement = Arrangement.SpaceBetween,
             ) {
               Text(saved.name, fontWeight = FontWeight.Medium)
-              IconButton(onClick = { viewModel.deleteFace(saved.id) }) {
+              IconButton(onClick = { idToDelete = { viewModel.deleteFace(saved.id) } }) {
                 Icon(Icons.Rounded.Delete, contentDescription = "Delete")
               }
             }
@@ -160,6 +164,15 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
         }
       }
     }
+  }
+
+  if (confirmClear) {
+    ConfirmDelete("Delete ALL saved faces? This can't be undone.", { confirmClear = false }) {
+      viewModel.deleteAllFaces()
+    }
+  }
+  idToDelete?.let { delete ->
+    ConfirmDelete("This removes all saved samples for this person.", { idToDelete = null }, delete)
   }
 
   faceToSave?.let { target ->
@@ -189,6 +202,25 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
       },
     )
   }
+}
+
+@Composable
+private fun ConfirmDelete(message: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    text = { Text(message) },
+    confirmButton = {
+      TextButton(
+        onClick = {
+          onConfirm()
+          onDismiss()
+        }
+      ) {
+        Text("Delete")
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+  )
 }
 
 class FaceRecTask @Inject constructor() : CustomTask {
