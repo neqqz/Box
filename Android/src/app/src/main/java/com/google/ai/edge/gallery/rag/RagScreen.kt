@@ -146,8 +146,8 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
 
     if (uiState.isIndexing) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CircularProgressIndicator()
-        Text(uiState.indexProgress.ifBlank { "Reading PDF…" })
+        CircularProgressIndicator(modifier = Modifier.padding(2.dp), strokeWidth = 2.dp)
+        Text(uiState.indexProgress.ifBlank { "Reading PDF…" }, style = MaterialTheme.typography.bodySmall)
       }
     }
 
@@ -204,12 +204,17 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
             modifier = Modifier.fillParentMaxWidth().padding(vertical = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
-            Text("No documents yet", style = MaterialTheme.typography.titleMedium)
+            Text(
+              "No documents yet",
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(8.dp))
             Text(
               "Tap + to import a PDF and ask questions about it",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+              textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
           }
         }
@@ -222,7 +227,7 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
           Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp)) {
               Text(
-                "Score: ${"%.3f".format(hit.score)}",
+                String.format(java.util.Locale.US, "%.0f%%", hit.score * 100f),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
               )
@@ -242,7 +247,7 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
           ) {
             Column(modifier = Modifier.weight(1f)) {
               Text(doc.title, fontWeight = FontWeight.SemiBold)
-              Text("${doc.chunkCount} chunks", style = MaterialTheme.typography.bodySmall)
+              Text("${doc.chunkCount} chunks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { pendingDelete = doc.id to doc.title }) {
               Icon(Icons.Rounded.Delete, contentDescription = "Delete")

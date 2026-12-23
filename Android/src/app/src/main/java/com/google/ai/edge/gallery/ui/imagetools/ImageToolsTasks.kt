@@ -119,6 +119,8 @@ internal fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: Strin
 fun ImageProcessingScreen(
   actionLabel: String,
   saveFolder: String,
+  chooseEmptyLabel: String = "Choose image",
+  chooseDifferentLabel: String = "Choose a different image",
   onProcess: suspend (Context, Bitmap) -> Pair<Bitmap?, String>,
 ) {
   val context = LocalContext.current
@@ -168,7 +170,7 @@ fun ImageProcessingScreen(
       ) {
         Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(if (inputBitmap == null) "Choose image" else "Choose a different image")
+        Text(if (inputBitmap == null) chooseEmptyLabel else chooseDifferentLabel)
       }
       IconButton(onClick = { cameraLauncher.launch(null) }, enabled = !isProcessing) {
         Icon(Icons.Outlined.CameraAlt, contentDescription = "Camera")

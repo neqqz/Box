@@ -1086,6 +1086,90 @@ private fun ChatVoicePrefsSection(context: Context) {
         onCheckedChange = { WebSearchHelper.setEnabled(context, it) },
       )
     }
+
+    // ---- TTS Voice selector (matches I0iilI1i0i.java) ----
+    var showTtsVoiceDialog by remember { mutableStateOf(false) }
+    var selectedTtsVoice by remember { mutableStateOf(prefs.getString("tts_voice_name", null) ?: "") }
+    var offlineVoices by remember { mutableStateOf<List<String>>(emptyList()) }
+    androidx.compose.runtime.DisposableEffect(context) {
+      var ttsInst: android.speech.tts.TextToSpeech? = null
+      ttsInst = android.speech.tts.TextToSpeech(context) { status ->
+        if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+          offlineVoices = ttsInst?.voices
+            ?.filter { !it.isNetworkConnectionRequired }
+            ?.map { it.name }
+            ?.sorted()
+            ?: emptyList()
+        }
+      }
+      onDispose { runCatching { ttsInst.shutdown() } }
+    }
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clickable { showTtsVoiceDialog = true }
+        .padding(vertical = 2.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text("TTS Voice", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium))
+      Text(
+        "Choose which offline system voice is used for AI voice replies.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = selectedTtsVoice.ifBlank { "System default" },
+          modifier = Modifier.weight(1f).padding(end = 8.dp),
+          style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedButton(onClick = { showTtsVoiceDialog = true }) {
+          Text("Change")
+        }
+      }
+    }
+    if (showTtsVoiceDialog) {
+      AlertDialog(
+        onDismissRequest = { showTtsVoiceDialog = false },
+        title = { Text("TTS Voice") },
+        text = {
+          Column(
+            modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            val allOptions = listOf("" to "System default") + offlineVoices.map { it to it }
+            allOptions.forEach { (voiceKey, label) ->
+              TextButton(
+                onClick = {
+                  selectedTtsVoice = voiceKey
+                  if (voiceKey.isEmpty()) {
+                    prefs.edit().remove("tts_voice_name").apply()
+                  } else {
+                    prefs.edit().putString("tts_voice_name", voiceKey).apply()
+                  }
+                  showTtsVoiceDialog = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                  Text(label, modifier = Modifier.weight(1f))
+                  if (voiceKey == selectedTtsVoice) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null)
+                  }
+                }
+              }
+            }
+          }
+        },
+        confirmButton = {
+          TextButton(onClick = { showTtsVoiceDialog = false }) { Text("Cancel") }
+        },
+      )
+    }
   }
 }
 

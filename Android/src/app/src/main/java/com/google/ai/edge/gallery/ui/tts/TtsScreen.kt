@@ -7,16 +7,28 @@ import android.media.AudioTrack
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -30,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.util.Log
 import com.google.ai.edge.gallery.customtasks.common.CustomTask
@@ -54,9 +67,154 @@ import java.net.URL
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+
+@Composable
+fun SupertonicScreen(model: Model) {
+  val scope = rememberCoroutineScope()
+  val engine = model.instance as? com.google.ai.edge.gallery.engine.SupertonicEngine
+  var text by remember { mutableStateOf("") }
+  var voiceId by remember { mutableIntStateOf(0) }
+  var speed by remember { mutableFloatStateOf(1.05f) }
+  var isSpeaking by remember { mutableStateOf(false) }
+  var errorMessage by remember { mutableStateOf<String?>(null) }
+  var voiceMenuExpanded by remember { mutableStateOf(false) }
+  var speakJob by remember { mutableStateOf<Job?>(null) }
+
+  if (engine == null) {
+    androidx.compose.foundation.layout.Box(
+      modifier = Modifier.fillMaxSize().padding(24.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        "Download and initialize the Supertonic model to get started",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodyMedium,
+      )
+    }
+    return
+  }
+
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .verticalScroll(rememberScrollState())
+      .padding(24.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    OutlinedTextField(
+      value = text,
+      onValueChange = { text = it },
+      modifier = Modifier.fillMaxWidth().height(160.dp),
+      enabled = !isSpeaking,
+      label = { Text("Text to speak") },
+      placeholder = { Text("Enter text to synthesize with Supertonic…") },
+    )
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("Voice", style = MaterialTheme.typography.bodyMedium)
+          androidx.compose.foundation.layout.Box {
+            OutlinedButton(onClick = { voiceMenuExpanded = true }, enabled = !isSpeaking) {
+              Text("Voice ${voiceId + 1}")
+            }
+            DropdownMenu(
+              expanded = voiceMenuExpanded,
+              onDismissRequest = { voiceMenuExpanded = false },
+            ) {
+              for (id in 0 until 10) {
+                DropdownMenuItem(
+                  text = { Text("Voice ${id + 1}") },
+                  onClick = {
+                    voiceId = id
+                    voiceMenuExpanded = false
+                  },
+                )
+              }
+            }
+          }
+        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+          Text("Speed: ${"%.2f".format(speed)}×", style = MaterialTheme.typography.bodyMedium)
+          Slider(
+            value = speed,
+            onValueChange = { speed = it },
+            valueRange = 0.7f..1.5f,
+            enabled = !isSpeaking,
+          )
+        }
+      }
+    }
+
+    if (isSpeaking) {
+      Button(
+        onClick = {
+          speakJob?.cancel()
+          speakJob = null
+          isSpeaking = false
+        },
+        modifier = Modifier.size(80.dp),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+      ) {
+        Icon(Icons.Rounded.Stop, contentDescription = "Stop", modifier = Modifier.size(32.dp))
+      }
+      Text(
+        "Speaking… tap to stop",
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+      )
+    } else {
+      Button(
+        onClick = {
+          if (text.isBlank()) return@Button
+          errorMessage = null
+          isSpeaking = true
+          speakJob = scope.launch {
+            val samples = withContext(Dispatchers.Default) {
+              engine.synthesize(text, sid = voiceId, speed = speed)
+            }
+            if (samples != null && samples.isNotEmpty()) {
+              withContext(Dispatchers.IO) { playPcm(samples, engine.sampleRate) }
+            } else {
+              errorMessage = "Synthesis failed — check logcat for details"
+            }
+            isSpeaking = false
+          }
+        },
+        modifier = Modifier.size(80.dp),
+        shape = CircleShape,
+        enabled = text.isNotBlank(),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+      ) {
+        Icon(Icons.Rounded.PlayArrow, contentDescription = "Speak", modifier = Modifier.size(32.dp))
+      }
+      Text(
+        "Tap to speak",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+      )
+    }
+
+    errorMessage?.let {
+      Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    }
+    Spacer(Modifier.height(8.dp))
+  }
+}
 
 @Composable
 fun TtsScreen(model: Model) {
@@ -68,30 +226,41 @@ fun TtsScreen(model: Model) {
   var status by remember { mutableStateOf("") }
 
   Column(
-    modifier = Modifier.fillMaxSize().padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier
+      .fillMaxSize()
+      .verticalScroll(rememberScrollState())
+      .padding(24.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     OutlinedTextField(
       value = text,
       onValueChange = { text = it },
-      modifier = Modifier.fillMaxWidth().weight(1f),
+      modifier = Modifier.fillMaxWidth().height(160.dp),
       label = { Text("Text to speak") },
     )
 
-    Text("Speed: ${"%.2f".format(speed)}×", style = MaterialTheme.typography.labelMedium)
-    Slider(value = speed, onValueChange = { speed = it }, valueRange = 0.5f..2.0f)
+    Card(modifier = Modifier.fillMaxWidth()) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text("Speed: ${"%.2f".format(speed)}×", style = MaterialTheme.typography.bodyMedium)
+        Slider(value = speed, onValueChange = { speed = it }, valueRange = 0.5f..2.0f)
 
-    Text("Speaker ID: $speakerId", style = MaterialTheme.typography.labelMedium)
-    Slider(
-      value = speakerId.toFloat(),
-      onValueChange = { speakerId = it.toInt() },
-      valueRange = 0f..10f,
-    )
+        Text("Speaker ID: $speakerId", style = MaterialTheme.typography.bodyMedium)
+        Slider(
+          value = speakerId.toFloat(),
+          onValueChange = { speakerId = it.toInt() },
+          valueRange = 0f..10f,
+        )
+      }
+    }
 
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.Center,
     ) {
       Button(
         onClick = {
@@ -120,18 +289,25 @@ fun TtsScreen(model: Model) {
           }
         },
         enabled = !isGenerating && text.isNotBlank(),
+        modifier = Modifier.size(80.dp),
+        shape = CircleShape,
       ) {
         if (isGenerating) {
-          CircularProgressIndicator()
+          CircularProgressIndicator(
+            modifier = Modifier.size(28.dp),
+            color = MaterialTheme.colorScheme.onPrimary,
+            strokeWidth = 2.dp,
+          )
         } else {
-          Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+          Icon(Icons.Rounded.PlayArrow, contentDescription = "Speak", modifier = Modifier.size(32.dp))
         }
-        Text(" Speak")
-      }
-      if (status.isNotEmpty()) {
-        Text(status, style = MaterialTheme.typography.bodySmall)
       }
     }
+    Text(
+      if (status.isNotEmpty()) status else "Tap to speak",
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
   }
 }
 

@@ -265,7 +265,7 @@ fun DiffusionTaskScreen(
           scope.launch(Dispatchers.IO) {
             val ok = saveBitmapToGallery(context, bmp, "Box_${title.replace(" ", "_")}_${System.currentTimeMillis()}.png")
             withContext(Dispatchers.Main) {
-              status = if (ok) "Saved to Pictures/Box" else "Failed to save image"
+              status = if (ok) "Saved to Pictures/LocalDiffusion" else "Failed to save image"
             }
           }
         }) {
@@ -274,6 +274,12 @@ fun DiffusionTaskScreen(
         }
       }
     }
+
+    Text(
+      "First generation compiles GPU shaders — later ones are faster",
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 
     if (status.isNotEmpty()) {
       Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -318,7 +324,7 @@ private fun saveBitmapToGallery(context: Context, bmp: Bitmap, fileName: String)
     val values = ContentValues().apply {
       put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
       put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-      put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Box")
+      put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/LocalDiffusion")
     }
     val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
     context.contentResolver.openOutputStream(uri)?.use { out ->
