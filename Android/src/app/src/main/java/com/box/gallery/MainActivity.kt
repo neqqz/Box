@@ -93,6 +93,7 @@ class MainActivity : FragmentActivity() {
     biometricHelper = BiometricHelper(this)
     AppLockManager.init(this)
     BiometricEncryptionManager.init(this)
+    registerBoxShortcuts()
 
     // Box: Apply FLAG_SECURE based on user preference; observe for runtime changes.No new features.
     lifecycleScope.launch {
@@ -288,5 +289,35 @@ private fun DbLockedScreen(activity: FragmentActivity) {
         Text(if (isPrompting) "Authenticating…" else "Authenticate")
       }
     }
+  }
+}
+
+private fun MainActivity.registerBoxShortcuts() {
+  try {
+    val shortcutManager = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
+    if (shortcutManager.isRateLimitingActive) return
+    val chatShortcut = android.content.pm.ShortcutInfo.Builder(this, "shortcut_ai_chat")
+      .setShortLabel("Chat")
+      .setLongLabel("Open Chat")
+      .setIcon(android.graphics.drawable.Icon.createWithResource(this, com.google.ai.edge.gallery.R.drawable.ic_shortcut_chat))
+      .setIntent(
+        Intent(Intent.ACTION_VIEW, "com.box.gallery://shortcut/llm_chat".toUri())
+          .setClass(this, MainActivity::class.java)
+      )
+      .setRank(0)
+      .build()
+    val assistShortcut = android.content.pm.ShortcutInfo.Builder(this, "shortcut_box_assist")
+      .setShortLabel("Box Assist")
+      .setLongLabel("Open Box Assist")
+      .setIcon(android.graphics.drawable.Icon.createWithResource(this, com.google.ai.edge.gallery.R.drawable.ic_shortcut_assist))
+      .setIntent(
+        Intent(Intent.ACTION_VIEW, "com.box.gallery://shortcut/box_assist".toUri())
+          .setClass(this, MainActivity::class.java)
+      )
+      .setRank(1)
+      .build()
+    shortcutManager.dynamicShortcuts = listOf(chatShortcut, assistShortcut)
+  } catch (t: Throwable) {
+    Log.w("MainActivity", "Failed to register dynamic shortcuts", t)
   }
 }

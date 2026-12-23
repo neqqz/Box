@@ -20,10 +20,17 @@ class RagRepository @Inject constructor(
 ) {
   fun observeDocuments(): Flow<List<RagDocumentEntity>> = ragDocumentDao.observeAll()
 
-  suspend fun indexDocument(uri: Uri, titleOverride: String? = null): RagDocumentEntity {
+  suspend fun indexDocument(
+    uri: Uri,
+    titleOverride: String? = null,
+    onProgress: (String) -> Unit = {},
+  ): RagDocumentEntity {
+    onProgress("Reading PDF…")
     val title = titleOverride ?: documentParser.resolveDisplayName(uri)
+    onProgress("Extracting text…")
     val text = documentParser.extractText(uri)
     val chunks = documentParser.chunkText(text)
+    onProgress("Splitting into ${chunks.size} chunks…")
     val docId = UUID.randomUUID().toString()
     val doc = RagDocumentEntity(
       id = docId,
@@ -34,6 +41,7 @@ class RagRepository @Inject constructor(
     )
     ragDocumentDao.insert(doc)
     val entities = chunks.mapIndexed { index, chunkText ->
+      onProgress("Embedding chunk ${index + 1}/${chunks.size}…")
       val emb = embeddingModel.embed(chunkText)
       RagChunkEntity(
         documentId = docId,

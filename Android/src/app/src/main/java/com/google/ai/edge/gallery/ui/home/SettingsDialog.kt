@@ -607,6 +607,11 @@ fun SettingsDialog(
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
+                  "Jesse Edwin Gordon Li-Yates",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
                   "Box fork version: ${BuildConfig.VERSION_NAME}",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,

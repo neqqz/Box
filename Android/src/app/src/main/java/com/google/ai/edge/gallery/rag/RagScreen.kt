@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 
 data class RagUiState(
   val isIndexing: Boolean = false,
+  val indexProgress: String = "",
   val isSearching: Boolean = false,
   val results: List<RagSearchResult> = emptyList(),
   val error: String? = null,
@@ -80,12 +81,16 @@ class RagViewModel @Inject constructor(
 
   fun importDocument(uri: android.net.Uri) {
     viewModelScope.launch {
-      _uiState.update { it.copy(isIndexing = true, error = null) }
+      _uiState.update { it.copy(isIndexing = true, indexProgress = "Reading PDF…", error = null) }
       try {
-        ragRepository.indexDocument(uri)
-        _uiState.update { it.copy(isIndexing = false) }
+        ragRepository.indexDocument(uri) { msg ->
+          _uiState.update { it.copy(indexProgress = msg) }
+        }
+        _uiState.update { it.copy(isIndexing = false, indexProgress = "Done") }
       } catch (e: Exception) {
-        _uiState.update { it.copy(isIndexing = false, error = e.message) }
+        _uiState.update {
+          it.copy(isIndexing = false, indexProgress = "", error = "Import failed: ${e.message}")
+        }
       }
     }
   }
@@ -129,7 +134,7 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text("Indexed Documents (${docs.size})", style = MaterialTheme.typography.titleMedium)
+      Text("All Documents (${docs.size})", style = MaterialTheme.typography.titleMedium)
       Button(
         onClick = { pickerLauncher.launch(arrayOf("application/pdf", "text/*")) },
         enabled = !uiState.isIndexing,
@@ -142,7 +147,7 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
     if (uiState.isIndexing) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CircularProgressIndicator()
-        Text("Indexing document embeddings…")
+        Text(uiState.indexProgress.ifBlank { "Reading PDF…" })
       }
     }
 
