@@ -145,7 +145,7 @@ fun SenseVoiceScreen(model: Model) {
   var isRecording by remember { mutableStateOf(false) }
   var isTranscribing by remember { mutableStateOf(false) }
   var transcript by remember { mutableStateOf("") }
-  var status by remember { mutableStateOf("Tap Record to speak.") }
+  var status by remember { mutableStateOf("Tap Start Recording to speak.") }
   var recordJob by remember { mutableStateOf<Job?>(null) }
   val recordedSamples = remember { mutableListOf<Float>() }
 
@@ -183,7 +183,7 @@ fun SenseVoiceScreen(model: Model) {
           if (!isRecording) {
             recordedSamples.clear()
             isRecording = true
-            status = "Recording (16 kHz)..."
+            status = "Listening…"
             recordJob = scope.launch(Dispatchers.IO) {
               val sampleRate = 16000
               val minBuf = AudioRecord.getMinBufferSize(
@@ -248,7 +248,7 @@ fun SenseVoiceScreen(model: Model) {
       ) {
         Icon(if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null)
         Spacer(Modifier.padding(4.dp))
-        Text(if (isRecording) "Stop & Transcribe" else "Record")
+        Text(if (isRecording) "Stop Recording" else "Start Recording")
       }
 
       if (isTranscribing) CircularProgressIndicator()
@@ -339,7 +339,8 @@ fun SoundGenScreen(
       value = prompt,
       onValueChange = { prompt = it },
       modifier = Modifier.fillMaxWidth(),
-      label = { Text("Describe sound or music") },
+      label = { Text("Describe the sound") },
+      placeholder = { Text("warm lo-fi piano with rain, 80bpm") },
       minLines = 2,
     )
 
@@ -436,7 +437,7 @@ fun SoundGenScreen(
           scope.launch(Dispatchers.IO) {
             val saved = saveWavToDownloads(context, samples, 44100, "Box_SoundGen_${System.currentTimeMillis()}.wav")
             withContext(Dispatchers.Main) {
-              status = if (saved) "Saved to Music/Box" else "Failed to save WAV"
+              status = if (saved) "Saved to Music/SoundGen" else "Failed to save WAV"
             }
           }
         }) {
@@ -517,7 +518,7 @@ private fun saveWavToDownloads(context: Context, samples: FloatArray, sampleRate
     val values = ContentValues().apply {
       put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
       put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav")
-      put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/Box")
+      put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/SoundGen")
     }
     val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: return false
     context.contentResolver.openOutputStream(uri)?.use { out ->

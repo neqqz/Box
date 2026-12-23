@@ -167,10 +167,48 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
       }
     }
 
+    var pendingDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
+    pendingDelete?.let { (id, title) ->
+      androidx.compose.material3.AlertDialog(
+        onDismissRequest = { pendingDelete = null },
+        title = { Text("Delete document?") },
+        text = { Text("\"$title\" and all its indexed chunks will be removed.") },
+        confirmButton = {
+          androidx.compose.material3.TextButton(
+            onClick = {
+              viewModel.deleteDocument(id)
+              pendingDelete = null
+            }
+          ) {
+            Text("Delete")
+          }
+        },
+        dismissButton = {
+          androidx.compose.material3.TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+        },
+      )
+    }
+
     LazyColumn(
       modifier = Modifier.weight(1f),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+      if (docs.isEmpty() && uiState.results.isEmpty()) {
+        item {
+          Column(
+            modifier = Modifier.fillParentMaxWidth().padding(vertical = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Text("No documents yet", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Text(
+              "Tap + to import a PDF and ask questions about it",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
       if (uiState.results.isNotEmpty()) {
         item {
           Text("Top Matching Context Chunks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -201,7 +239,7 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
               Text(doc.title, fontWeight = FontWeight.SemiBold)
               Text("${doc.chunkCount} chunks", style = MaterialTheme.typography.bodySmall)
             }
-            IconButton(onClick = { viewModel.deleteDocument(doc.id) }) {
+            IconButton(onClick = { pendingDelete = doc.id to doc.title }) {
               Icon(Icons.Rounded.Delete, contentDescription = "Delete")
             }
           }
