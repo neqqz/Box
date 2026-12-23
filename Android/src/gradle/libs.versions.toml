@@ -64,7 +64,7 @@ mlkitFaceMesh = "16.0.0-beta3"
 mlkitPose = "18.0.0-beta5"
 mlkitTextRecognition = "16.0.1"
 mlkitImageLabeling = "17.0.9"
-sherpaOnnx = "v1.10.42"
+sherpaOnnx = "v2.0.3"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -146,7 +146,7 @@ mlkit-face-mesh-detection = { group = "com.google.mlkit", name = "face-mesh-dete
 mlkit-pose-detection = { group = "com.google.mlkit", name = "pose-detection", version.ref = "mlkitPose" }
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 mlkit-image-labeling = { group = "com.google.mlkit", name = "image-labeling", version.ref = "mlkitImageLabeling" }
-sherpa-onnx = { group = "com.github.k2-fsa", name = "sherpa-onnx", version.ref = "sherpaOnnx" }
+sherpa-onnx = { group = "com.github.k2-fsa.sherpa-onnx", name = "sherpa-onnx", version.ref = "sherpaOnnx" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
