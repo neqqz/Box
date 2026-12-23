@@ -42,7 +42,15 @@ class BoxTtsEngine {
         ruleFsts = "",
         ruleFars = "",
       )
-      val instance = OfflineTts(config = baseConfig)
+      val kokoroConfig = if (lexicon.isNotEmpty()) {
+        baseConfig.model.kokoro.copy(lang = "en-us")
+      } else {
+        baseConfig.model.kokoro
+      }
+      val config = baseConfig.copy(
+        model = baseConfig.model.copy(kokoro = kokoroConfig)
+      )
+      val instance = OfflineTts(config = config)
       tts = instance
       sampleRate = instance.sampleRate()
       true

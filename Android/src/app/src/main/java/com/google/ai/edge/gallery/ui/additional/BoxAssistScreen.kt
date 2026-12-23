@@ -247,11 +247,21 @@ fun BoxAssistScreen(model: Model) {
         )
       } else {
         Box(
-          modifier = Modifier.fillMaxSize().background(Color.Black),
+          modifier = Modifier.fillMaxSize().background(Color.Black).padding(24.dp),
           contentAlignment = Alignment.Center,
         ) {
-          Button(onClick = { permLauncher.launch(Manifest.permission.CAMERA) }) {
-            Text("Grant Camera Permission")
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Text(
+              "Box Assist needs the camera. Please grant camera permission.",
+              color = Color.White,
+              style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(onClick = { permLauncher.launch(Manifest.permission.CAMERA) }) {
+              Text("Grant Camera Permission")
+            }
           }
         }
       }
@@ -268,6 +278,11 @@ fun BoxAssistScreen(model: Model) {
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Text(statusText, style = MaterialTheme.typography.bodyMedium)
+          Text(
+            "Tap: act  •  Double-tap: ask  •  Hold: repeat  •  Swipe: mode  •  Vol-down: act  •  Vol-up: mode",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
           if (mode != BoxAssistMode.LIVE) {
             Button(
               onClick = {
