@@ -534,6 +534,7 @@ class BackgroundRemovalTask @Inject constructor() : CustomTask {
     description = "Remove image backgrounds on-device with the U²-Net model built into the app. Works fully offline, no Google Play services needed.",
     shortDescription = "Remove image backgrounds",
     showModelCount = false,
+    useThemeColor = true,
     models = mutableListOf(
       bundledModel("U²-Net (Bundled)", "Built-in U²-Net FP16 segmentation model.", "u2net_fp16.tflite", "bgremoval_models/u2net_fp16.tflite", 88_230_272L)
     ),
