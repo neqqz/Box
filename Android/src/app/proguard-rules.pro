@@ -9,5 +9,15 @@
 -keep class com.google.ai.edge.gallery.whisper.** { *; }
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 
+# ML Kit registrars are instantiated reflectively via MlKitComponentDiscoveryService metadata;
+# without this rule R8 strips their no-arg <init>() constructors and getClient() throws NPE.
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+    public java.util.List getComponents();
+}
+-keep class com.google.firebase.components.** { *; }
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+
 # Optional JPEG2000 decoder referenced by pdfbox-android
 -dontwarn com.gemalto.jp2.**
