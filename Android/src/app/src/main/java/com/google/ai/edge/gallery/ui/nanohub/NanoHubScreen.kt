@@ -13,7 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +21,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,7 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -221,27 +222,48 @@ fun NanoHubScreen() {
       )
     } else {
       val isVision = !currentTool.requiresNano
-      Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+      Surface(
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
         Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+          modifier = Modifier.fillMaxWidth().padding(4.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TextButton(onClick = { activeTool = null; chatStarted = false }) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(14.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Back")
+            Text("← Back")
           }
           Text(
             text = currentTool.title,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
           if (isVision) {
-            FilterChip(selected = !cameraMode, onClick = { cameraMode = false }, label = { Text("Image") })
+            FilterChip(
+              selected = !cameraMode,
+              onClick = { cameraMode = false },
+              label = {
+                Text(
+                  "Image",
+                  style = MaterialTheme.typography.labelSmall,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+              },
+            )
             Spacer(modifier = Modifier.width(6.dp))
-            FilterChip(selected = cameraMode, onClick = { cameraMode = true }, label = { Text("Camera") })
+            FilterChip(
+              selected = cameraMode,
+              onClick = { cameraMode = true },
+              label = {
+                Text(
+                  "Camera",
+                  style = MaterialTheme.typography.labelSmall,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+              },
+            )
           } else if (currentTool == NanoHubTool.CHAT) {
             TextButton(onClick = { chatResetKey++; chatStarted = true }) { Text("New Chat") }
           }
@@ -318,30 +340,76 @@ private fun NanoHubHome(
 ) {
   val genAiTools = remember { NanoHubTool.entries.filter { it.requiresNano } }
   val visionTools = remember { NanoHubTool.entries.filter { !it.requiresNano } }
+  val bottomBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    contentPadding = PaddingValues(
+      start = 12.dp,
+      top = 12.dp,
+      end = 12.dp,
+      bottom = bottomBarPadding + 12.dp,
+    ),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     item {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("AI Generation", style = MaterialTheme.typography.titleLarge)
-        IconButton(onClick = onShowInfo) {
-          Icon(Icons.Outlined.Info, contentDescription = "Info", modifier = Modifier.size(18.dp))
+      Column {
+        Row(
+          modifier = Modifier.padding(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            "AI Generation",
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall,
+          )
+          IconButton(
+            onClick = onShowInfo,
+            modifier = Modifier.size(28.dp),
+          ) {
+            Icon(
+              Icons.Outlined.Info,
+              contentDescription = "Device requirements",
+              modifier = Modifier.size(14.dp),
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
+        Spacer(modifier = Modifier.height(8.dp))
       }
     }
     items(genAiTools.chunked(2)) { row -> NanoToolRow(row, onSelectTool) }
     item {
-      Column(modifier = Modifier.padding(top = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text("Vision", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-          IconButton(onClick = onShowInfo) { Icon(Icons.Outlined.Tune, contentDescription = "Vision settings") }
+      Column {
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            "Vision",
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall,
+          )
+          Spacer(modifier = Modifier.weight(1f))
+          IconButton(
+            onClick = onShowInfo,
+            modifier = Modifier.size(28.dp),
+          ) {
+            Icon(
+              Icons.Outlined.Tune,
+              contentDescription = "Live vision settings",
+              modifier = Modifier.size(16.dp),
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
         Text(
           "Works on all Android devices",
-          style = MaterialTheme.typography.bodyMedium,
+          modifier = Modifier.padding(horizontal = 4.dp),
+          style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
@@ -352,7 +420,7 @@ private fun NanoHubHome(
 
 @Composable
 private fun NanoToolRow(tools: List<NanoHubTool>, onSelect: (NanoHubTool) -> Unit) {
-  Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
     tools.forEach { NanoToolCard(it, { onSelect(it) }, Modifier.weight(1f)) }
     if (tools.size == 1) Spacer(modifier = Modifier.weight(1f))
   }
@@ -361,17 +429,26 @@ private fun NanoToolRow(tools: List<NanoHubTool>, onSelect: (NanoHubTool) -> Uni
 @Composable
 private fun NanoToolCard(tool: NanoHubTool, onClick: () -> Unit, modifier: Modifier = Modifier) {
   Card(
-    modifier = modifier.clickable(onClick = onClick),
-    shape = RoundedCornerShape(16.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    onClick = onClick,
+    modifier = modifier,
+    shape = RoundedCornerShape(12.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
   ) {
-    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Icon(tool.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-      Spacer(modifier = Modifier.height(4.dp))
-      Text(tool.title, style = MaterialTheme.typography.titleMedium)
+    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Icon(
+        tool.icon,
+        contentDescription = null,
+        modifier = Modifier.size(24.dp),
+        tint = MaterialTheme.colorScheme.primary,
+      )
+      Text(
+        tool.title,
+        fontWeight = FontWeight.Medium,
+        style = MaterialTheme.typography.labelLarge,
+      )
       Text(
         tool.description,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
@@ -380,8 +457,13 @@ private fun NanoToolCard(tool: NanoHubTool, onClick: () -> Unit, modifier: Modif
 
 @Composable
 private fun NanoBanner(text: String) {
-  Surface(color = Color(0xFF8E1C1A), modifier = Modifier.fillMaxWidth()) {
-    Text(text, color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+  Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+    Text(
+      text,
+      color = MaterialTheme.colorScheme.onErrorContainer,
+      style = MaterialTheme.typography.bodySmall,
+      modifier = Modifier.padding(12.dp),
+    )
   }
 }
 
@@ -416,7 +498,7 @@ private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
   var outputText by remember(tool) { mutableStateOf("") }
   var isRunning by remember(tool) { mutableStateOf(false) }
   var pickedImage by remember(tool) { mutableStateOf<Bitmap?>(null) }
-  val tones = remember { listOf("Elaborate", "Shorten", "Friendly", "Professional", "Rephrase") }
+  val tones = remember { listOf("Elaborate", "Shorten", "Friendly", "Professional", "Rephrase", "Emojify") }
   var selectedTone by remember(tool) { mutableStateOf(tones.first()) }
 
   val docLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -442,20 +524,20 @@ private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .padding(horizontal = 16.dp, vertical = 12.dp)
-      .verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+      .verticalScroll(rememberScrollState())
+      .padding(12.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     if (tool == NanoHubTool.PROMPT) {
       Button(
         onClick = { imageLauncher.launch("image/*") },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = Modifier.fillMaxWidth(),
       ) { Text("Pick Image") }
       pickedImage?.let {
         Image(
           bitmap = it.asImageBitmap(),
           contentDescription = null,
-          modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).clip(RoundedCornerShape(14.dp)),
+          modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).clip(RoundedCornerShape(8.dp)),
           contentScale = ContentScale.Fit,
         )
       }
@@ -478,9 +560,8 @@ private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
       onClick = { docLauncher.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/*")) },
       modifier = Modifier.align(Alignment.CenterHorizontally),
     ) {
-      Icon(Icons.Outlined.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
-      Spacer(modifier = Modifier.width(8.dp))
-      Text("Attach Document (PDF / TXT / MD)")
+      Icon(Icons.Outlined.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+      Text("  Attach Document (PDF / TXT / MD)", style = MaterialTheme.typography.labelMedium)
     }
 
     OutlinedTextField(
@@ -500,6 +581,8 @@ private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
       maxLines = 10,
     )
 
+    if (outputText.isNotEmpty()) NanoResultCard(text = outputText, context = context)
+
     Button(
       onClick = {
         val trimmed = inputText.trim()
@@ -516,14 +599,20 @@ private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
         }
       },
       enabled = inputText.isNotBlank() && !isRunning,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+      modifier = Modifier.fillMaxWidth(),
     ) {
-      Text(if (tool == NanoHubTool.PROMPT) "Run Prompt" else "Run")
+      if (isRunning) {
+        CircularProgressIndicator(
+          modifier = Modifier.size(16.dp),
+          color = MaterialTheme.colorScheme.primary,
+          strokeWidth = 2.dp,
+        )
+      } else {
+        Text(if (tool == NanoHubTool.PROMPT) "Run Prompt" else "Run")
+      }
     }
 
-    if (isRunning) CircularProgressIndicator()
-    if (outputText.isNotEmpty()) NanoResultCard(text = outputText, context = context)
-    Spacer(modifier = Modifier.height(16.dp))
+    Spacer(modifier = Modifier.height(12.dp))
   }
 }
 
@@ -534,7 +623,7 @@ private fun NanoChatView() {
   var input by remember { mutableStateOf("") }
   var isSending by remember { mutableStateOf(false) }
 
-  Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+  Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.End,
@@ -573,12 +662,12 @@ private fun NanoChatView() {
           Surface(
             color = if (msg.isUser) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(0.85f),
           ) {
             Text(
               text = msg.text,
-              modifier = Modifier.padding(12.dp),
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
               style = MaterialTheme.typography.bodyMedium,
             )
           }
@@ -646,9 +735,9 @@ private fun NanoSpeechView(context: Context) {
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .padding(16.dp)
-      .verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+      .verticalScroll(rememberScrollState())
+      .padding(12.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     Button(
       onClick = {
@@ -706,15 +795,15 @@ private fun NanoVisionToolView(tool: NanoHubTool, context: Context, cameraMode: 
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .padding(16.dp)
-      .verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+      .verticalScroll(rememberScrollState())
+      .padding(12.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     Button(
       onClick = { if (cameraMode) cameraLauncher.launch(null) else galleryLauncher.launch("image/*") },
       enabled = !isProcessing,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text(if (cameraMode && tool != NanoHubTool.DESCRIBE) "Take Photo" else if (cameraMode) "Take Photo" else "Pick Image") }
+      modifier = Modifier.fillMaxWidth(),
+    ) { Text(if (cameraMode) "Take Photo" else "Pick Image") }
     Button(
         onClick = {
           val bmp = bitmap ?: return@Button
@@ -761,7 +850,7 @@ private fun NanoVisionToolView(tool: NanoHubTool, context: Context, cameraMode: 
           }
         },
         enabled = bitmap != null && !isProcessing,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = Modifier.fillMaxWidth(),
       ) {
         Text(if (tool == NanoHubTool.DESCRIBE) "Describe" else "Analyse")
       }
@@ -773,7 +862,7 @@ private fun NanoVisionToolView(tool: NanoHubTool, context: Context, cameraMode: 
         modifier = Modifier
           .fillMaxWidth()
           .heightIn(max = 280.dp)
-          .clip(RoundedCornerShape(14.dp))
+          .clip(RoundedCornerShape(8.dp))
           .background(MaterialTheme.colorScheme.surfaceContainer),
         contentScale = ContentScale.Fit,
       )
@@ -791,23 +880,23 @@ private fun NanoVisionToolView(tool: NanoHubTool, context: Context, cameraMode: 
 
 @Composable
 private fun NanoResultCard(text: String, context: Context) {
-  Card(
-    colors = CardDefaults.cardColors(
-      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ),
-    shape = RoundedCornerShape(14.dp),
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shape = RoundedCornerShape(8.dp),
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Column(modifier = Modifier.padding(14.dp)) {
+    Column {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(start = 12.dp, top = 4.dp, end = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
           "Result",
-          style = MaterialTheme.typography.labelLarge,
-          color = MaterialTheme.colorScheme.primary,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         IconButton(
           onClick = {
@@ -815,17 +904,21 @@ private fun NanoResultCard(text: String, context: Context) {
             cm.setPrimaryClip(ClipData.newPlainText("Nano Result", text))
             Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
           },
-          modifier = Modifier.size(28.dp),
+          modifier = Modifier.size(32.dp),
         ) {
           Icon(
             Icons.Outlined.ContentCopy,
             contentDescription = "Copy",
             modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
-      Spacer(modifier = Modifier.height(6.dp))
-      Text(text = text, style = MaterialTheme.typography.bodyMedium)
+      Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+      )
     }
   }
 }
