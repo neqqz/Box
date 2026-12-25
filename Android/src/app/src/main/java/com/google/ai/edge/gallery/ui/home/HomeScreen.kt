@@ -427,6 +427,7 @@ fun HomeScreen(
                   FilledTonalButton(
                     onClick = onNewChatClicked,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                   ) {
                     Icon(
                       Icons.Rounded.AddComment,
