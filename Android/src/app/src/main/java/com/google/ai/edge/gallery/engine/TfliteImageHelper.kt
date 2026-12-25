@@ -19,12 +19,45 @@ data class ClassificationPrediction(
 
 object TfliteImageHelper {
 
-  private fun loadInterpreter(context: Context, assetPath: String, threads: Int = 4): Interpreter {
+  private class CachedInterpreter(val interpreter: Interpreter) {
+    val lock = Any()
+  }
+
+  private val cache = mutableMapOf<String, CachedInterpreter>()
+  private val cacheLock = Any()
+
+  private fun createInterpreter(context: Context, assetPath: String, threads: Int = 4): Interpreter {
     val bytes = context.assets.open(assetPath).use { it.readBytes() }
     val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
     buffer.put(bytes)
     buffer.rewind()
     return Interpreter(buffer, Interpreter.Options().apply { numThreads = threads })
+  }
+
+  private fun getOrLoad(context: Context, assetPath: String): CachedInterpreter =
+    synchronized(cacheLock) {
+      cache.getOrPut(assetPath) { CachedInterpreter(createInterpreter(context, assetPath)) }
+    }
+
+  suspend fun preload(context: Context, assetPath: String) =
+    withContext(Dispatchers.Default) {
+      getOrLoad(context.applicationContext, assetPath)
+    }
+
+  fun release(assetPath: String) {
+    val entry = synchronized(cacheLock) { cache.remove(assetPath) } ?: return
+    synchronized(entry.lock) {
+      runCatching { entry.interpreter.close() }
+    }
+  }
+
+  private inline fun <T> withInterpreter(
+    context: Context,
+    assetPath: String,
+    block: (Interpreter) -> T,
+  ): T {
+    val entry = getOrLoad(context.applicationContext, assetPath)
+    return synchronized(entry.lock) { block(entry.interpreter) }
   }
 
   /** Returns `(height, width, isNchw)` from a 4D `[1, ...]` input tensor shape. */
@@ -37,8 +70,7 @@ object TfliteImageHelper {
 
   suspend fun removeBackground(context: Context, bitmap: Bitmap): Bitmap =
     withContext(Dispatchers.Default) {
-      val interp = loadInterpreter(context, "bgremoval_models/u2net_fp16.tflite")
-      try {
+      withInterpreter(context, "bgremoval_models/u2net_fp16.tflite") { interp ->
         val inShape = interp.getInputTensor(0).shape()
         val (h, w, isNchw) = inputLayout(inShape)
         val count = w * h
@@ -135,8 +167,6 @@ object TfliteImageHelper {
         resizedMask.recycle()
         if (work !== bitmap) work.recycle()
         result
-      } finally {
-        interp.close()
       }
     }
 
@@ -148,8 +178,7 @@ object TfliteImageHelper {
     topK: Int = 5,
   ): List<ClassificationPrediction> = withContext(Dispatchers.Default) {
     val labels = context.assets.open(labelsAssetPath).bufferedReader().use { it.readLines() }
-    val interp = loadInterpreter(context, assetPath)
-    try {
+    withInterpreter(context, assetPath) { interp ->
       val inShape = interp.getInputTensor(0).shape()
       val (h, w, isNchw) = inputLayout(inShape)
       val count = w * h
@@ -194,15 +223,12 @@ object TfliteImageHelper {
         }
         .sortedByDescending { it.score }
         .take(topK)
-    } finally {
-      interp.close()
     }
   }
 
   suspend fun estimateCrowdCount(context: Context, bitmap: Bitmap): Float =
     withContext(Dispatchers.Default) {
-      val interp = loadInterpreter(context, "dmcount_models/dmcount.tflite")
-      try {
+      withInterpreter(context, "dmcount_models/dmcount.tflite") { interp ->
         val inShape = interp.getInputTensor(0).shape()
         val (h, w, isNchw) = inputLayout(inShape)
         val count = w * h
@@ -241,8 +267,6 @@ object TfliteImageHelper {
           total += outBuf.float.coerceAtLeast(0f)
         }
         total
-      } finally {
-        interp.close()
       }
     }
 }

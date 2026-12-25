@@ -557,11 +557,21 @@ class BackgroundRemovalTask @Inject constructor() : CustomTask {
   )
 
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = "bundled"
-    onDone("")
+    coroutineScope.launch {
+      try {
+        TfliteImageHelper.preload(context, "bgremoval_models/u2net_fp16.tflite")
+        model.instance = "bundled"
+        onDone("")
+      } catch (e: Exception) {
+        onDone(e.message ?: "Failed to load background removal model")
+      }
+    }
   }
 
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    TfliteImageHelper.release("bgremoval_models/u2net_fp16.tflite")
+    onDone()
+  }
 
   @Composable
   override fun MainScreen(data: Any) {
@@ -584,11 +594,23 @@ class RestoreTask @Inject constructor() : CustomTask {
   )
 
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = model.localModelFilePathOverride
-    onDone("")
+    val asset = model.localModelFilePathOverride.ifEmpty { "restore_models/nafnet_gopro_fp16.tflite" }
+    coroutineScope.launch {
+      try {
+        TfliteImageToImageHelper.preload(context, asset)
+        model.instance = asset
+        onDone("")
+      } catch (e: Exception) {
+        onDone(e.message ?: "Failed to load restore model")
+      }
+    }
   }
 
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    val asset = model.localModelFilePathOverride.ifEmpty { "restore_models/nafnet_gopro_fp16.tflite" }
+    TfliteImageToImageHelper.release(asset)
+    onDone()
+  }
 
   @Composable
   override fun MainScreen(data: Any) {
@@ -618,11 +640,23 @@ class UpscaleTask @Inject constructor() : CustomTask {
   )
 
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = model.localModelFilePathOverride
-    onDone("")
+    val asset = model.localModelFilePathOverride.ifEmpty { "upscale_models/xlsr.tflite" }
+    coroutineScope.launch {
+      try {
+        TfliteImageToImageHelper.preload(context, asset)
+        model.instance = asset
+        onDone("")
+      } catch (e: Exception) {
+        onDone(e.message ?: "Failed to load upscale model")
+      }
+    }
   }
 
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    val asset = model.localModelFilePathOverride.ifEmpty { "upscale_models/xlsr.tflite" }
+    TfliteImageToImageHelper.release(asset)
+    onDone()
+  }
 
   @Composable
   override fun MainScreen(data: Any) {
@@ -652,11 +686,23 @@ class MobileNetTask @Inject constructor() : CustomTask {
   )
 
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = model.localModelFilePathOverride
-    onDone("")
+    val asset = model.localModelFilePathOverride.ifEmpty { "mobilenet_models/mobilenet_v2_int8.tflite" }
+    coroutineScope.launch {
+      try {
+        TfliteImageHelper.preload(context, asset)
+        model.instance = asset
+        onDone("")
+      } catch (e: Exception) {
+        onDone(e.message ?: "Failed to load model")
+      }
+    }
   }
 
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    val asset = model.localModelFilePathOverride.ifEmpty { "mobilenet_models/mobilenet_v2_int8.tflite" }
+    TfliteImageHelper.release(asset)
+    onDone()
+  }
 
   @Composable
   override fun MainScreen(data: Any) {
@@ -680,11 +726,21 @@ class MiganTask @Inject constructor() : CustomTask {
   )
 
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = "bundled"
-    onDone("")
+    coroutineScope.launch {
+      try {
+        TfliteImageToImageHelper.preload(context, "migan_models/migan_fp16.tflite")
+        model.instance = "bundled"
+        onDone("")
+      } catch (e: Exception) {
+        onDone(e.message ?: "Failed to load inpainting model")
+      }
+    }
   }
 
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
+  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    TfliteImageToImageHelper.release("migan_models/migan_fp16.tflite")
+    onDone()
+  }
 
   @Composable
   override fun MainScreen(data: Any) {

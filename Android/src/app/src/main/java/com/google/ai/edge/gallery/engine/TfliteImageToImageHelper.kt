@@ -11,12 +11,45 @@ import org.tensorflow.lite.Interpreter
 
 object TfliteImageToImageHelper {
 
-  private fun loadInterpreter(context: Context, assetPath: String, threads: Int = 4): Interpreter {
+  private class CachedInterpreter(val interpreter: Interpreter) {
+    val lock = Any()
+  }
+
+  private val cache = mutableMapOf<String, CachedInterpreter>()
+  private val cacheLock = Any()
+
+  private fun createInterpreter(context: Context, assetPath: String, threads: Int = 4): Interpreter {
     val bytes = context.assets.open(assetPath).use { it.readBytes() }
     val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
     buffer.put(bytes)
     buffer.rewind()
     return Interpreter(buffer, Interpreter.Options().apply { numThreads = threads })
+  }
+
+  private fun getOrLoad(context: Context, assetPath: String): CachedInterpreter =
+    synchronized(cacheLock) {
+      cache.getOrPut(assetPath) { CachedInterpreter(createInterpreter(context, assetPath)) }
+    }
+
+  suspend fun preload(context: Context, assetPath: String) =
+    withContext(Dispatchers.Default) {
+      getOrLoad(context.applicationContext, assetPath)
+    }
+
+  fun release(assetPath: String) {
+    val entry = synchronized(cacheLock) { cache.remove(assetPath) } ?: return
+    synchronized(entry.lock) {
+      runCatching { entry.interpreter.close() }
+    }
+  }
+
+  private inline fun <T> withInterpreter(
+    context: Context,
+    assetPath: String,
+    block: (Interpreter) -> T,
+  ): T {
+    val entry = getOrLoad(context.applicationContext, assetPath)
+    return synchronized(entry.lock) { block(entry.interpreter) }
   }
 
   private fun layout3c(shape: IntArray, fallbackH: Int, fallbackW: Int): Triple<Int, Int, Boolean> =
@@ -33,8 +66,7 @@ object TfliteImageToImageHelper {
     assetPath: String,
     bitmap: Bitmap,
   ): Bitmap = withContext(Dispatchers.Default) {
-    val interp = loadInterpreter(context, assetPath)
-    try {
+    withInterpreter(context, assetPath) { interp ->
       val inShape = interp.getInputTensor(0).shape()
       val (inH, inW, inNchw) = layout3c(inShape, bitmap.height, bitmap.width)
       val scaled = if (bitmap.width != inW || bitmap.height != inH) {
@@ -97,8 +129,6 @@ object TfliteImageToImageHelper {
       }
       result.setPixels(outPixels, 0, outW, 0, 0, outW, outH)
       result
-    } finally {
-      interp.close()
     }
   }
 
@@ -107,8 +137,7 @@ object TfliteImageToImageHelper {
     bitmap: Bitmap,
     maskBitmap: Bitmap,
   ): Bitmap = withContext(Dispatchers.Default) {
-    val interp = loadInterpreter(context, "migan_models/migan_fp16.tflite")
-    try {
+    withInterpreter(context, "migan_models/migan_fp16.tflite") { interp ->
       val size = 512
       val count = size * size
       val scaledImg = Bitmap.createScaledBitmap(bitmap, size, size, true)
@@ -160,8 +189,6 @@ object TfliteImageToImageHelper {
       val scaledOut = Bitmap.createScaledBitmap(out, bitmap.width, bitmap.height, true)
       if (scaledOut !== out) out.recycle()
       scaledOut
-    } finally {
-      interp.close()
     }
   }
 }
