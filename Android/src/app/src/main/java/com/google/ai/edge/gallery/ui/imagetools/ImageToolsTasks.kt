@@ -37,7 +37,6 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.ContentCut
-import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Hd
 import androidx.compose.material.icons.outlined.ImageSearch
@@ -309,128 +308,37 @@ private fun MiganInpaintScreen() {
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .padding(16.dp)
-      .verticalScroll(rememberScrollState()),
+      .verticalScroll(rememberScrollState())
+      .padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
-        Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(if (inputBitmap == null) "Choose image" else "Choose a different image")
-      }
-      OutlinedButton(
-        onClick = {
-          strokes.clear()
-          outputBitmap = null
-        },
-        enabled = strokes.isNotEmpty() && !isProcessing,
-      ) {
-        Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Clear Mask")
-      }
-      Button(
-        onClick = {
-          val bmp = inputBitmap ?: return@Button
-          if (strokes.isEmpty()) {
-            Toast.makeText(context, "Draw over the object to erase first", Toast.LENGTH_SHORT).show()
-            return@Button
-          }
-          scope.launch {
-            isProcessing = true
-            try {
-              val mask = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
-              val canvas = android.graphics.Canvas(mask)
-              val sx = bmp.width.toFloat() / canvasWidthPx.coerceAtLeast(1)
-              val sy = bmp.height.toFloat() / canvasHeightPx.coerceAtLeast(1)
-              val scale = maxOf(sx, sy)
-              val paint = Paint().apply {
-                color = android.graphics.Color.WHITE
-                style = Paint.Style.STROKE
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-                isAntiAlias = true
-              }
-              strokes.forEach { (pts, width) ->
-                paint.strokeWidth = width * scale
-                if (pts.size == 1) {
-                  canvas.drawPoint(pts[0].x * sx, pts[0].y * sy, paint)
-                } else {
-                  for (i in 0 until pts.size - 1) {
-                    canvas.drawLine(
-                      pts[i].x * sx,
-                      pts[i].y * sy,
-                      pts[i + 1].x * sx,
-                      pts[i + 1].y * sy,
-                      paint,
-                    )
-                  }
-                }
-              }
-              val out = TfliteImageToImageHelper.inpaintMigan(context, bmp, mask)
-              outputBitmap = out
-              statusText = "Erased selected region (${out.width}×${out.height})."
-            } catch (e: Exception) {
-              statusText = "Error: ${e.message}"
-            } finally {
-              isProcessing = false
-            }
-          }
-        },
-        enabled = inputBitmap != null && strokes.isNotEmpty() && !isProcessing,
-      ) {
-        Text("Erase")
-      }
-    }
-
-    if (inputBitmap != null) {
-      Column {
-        Text("Brush size: ${brushSize.toInt()} px", style = MaterialTheme.typography.labelMedium)
-        Slider(
-          value = brushSize,
-          onValueChange = { brushSize = it },
-          valueRange = 12f..96f,
-        )
-      }
-    }
-
-    if (isProcessing) {
-      CircularProgressIndicator()
-    }
-
-    if (statusText.isNotEmpty()) {
-      Text(statusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedButton(
+      onClick = { picker.launch("image/*") },
+      enabled = !isProcessing,
+    ) {
+      Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+      Spacer(modifier = Modifier.width(6.dp))
+      Text(if (inputBitmap == null) "Choose image" else "Choose a different image")
     }
 
     val outBmp = outputBitmap
     val inBmp = inputBitmap
     if (outBmp != null) {
+      Image(
+        bitmap = outBmp.asImageBitmap(),
+        contentDescription = "Inpainted image",
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = 420.dp)
+          .clip(RoundedCornerShape(8.dp)),
+        contentScale = ContentScale.Fit,
+      )
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        OutlinedButton(
-          onClick = {
-            inputBitmap = outBmp
-            outputBitmap = null
-            strokes.clear()
-            statusText = ""
-          }
-        ) {
-          Text("Erase more")
-        }
-        OutlinedButton(
-          onClick = {
-            inputBitmap = originalBitmap
-            outputBitmap = null
-            strokes.clear()
-            statusText = ""
-          }
-        ) {
-          Text("Reset to Original")
-        }
         OutlinedButton(
           onClick = {
             val saved = saveBitmapToGallery(context, outBmp, "box_inpaint")
@@ -442,26 +350,41 @@ private fun MiganInpaintScreen() {
           }
         ) {
           Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Save")
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("Save", maxLines = 1)
+        }
+        OutlinedButton(
+          onClick = {
+            inputBitmap = outBmp
+            outputBitmap = null
+            strokes.clear()
+            statusText = ""
+          }
+        ) {
+          Text("Erase more", maxLines = 1)
+        }
+        OutlinedButton(
+          onClick = {
+            inputBitmap = originalBitmap
+            outputBitmap = null
+            strokes.clear()
+            statusText = ""
+          }
+        ) {
+          Text("Reset", maxLines = 1)
         }
       }
-      Image(
-        bitmap = outBmp.asImageBitmap(),
-        contentDescription = "Inpainted image",
-        modifier = Modifier
-          .fillMaxWidth()
-          .heightIn(max = 380.dp)
-          .clip(RoundedCornerShape(14.dp)),
-        contentScale = ContentScale.Fit,
-      )
     } else if (inBmp != null) {
-      Text("Draw over the area you want to erase", style = MaterialTheme.typography.bodySmall)
+      Text(
+        "Paint over what you want to remove",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
       BoxWithConstraints(
         modifier = Modifier
           .fillMaxWidth()
           .aspectRatio(inBmp.width.toFloat() / inBmp.height.coerceAtLeast(1).toFloat())
-          .clip(RoundedCornerShape(14.dp))
+          .clip(RoundedCornerShape(8.dp))
       ) {
         canvasWidthPx = constraints.maxWidth
         canvasHeightPx = constraints.maxHeight
@@ -510,6 +433,99 @@ private fun MiganInpaintScreen() {
           if (currentStroke.isNotEmpty()) drawStroke(currentStroke, brushSize)
         }
       }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text("Brush", style = MaterialTheme.typography.bodySmall)
+        Slider(
+          value = brushSize,
+          onValueChange = { brushSize = it },
+          valueRange = 12f..96f,
+          modifier = Modifier.weight(1f),
+        )
+      }
+
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Button(
+          onClick = {
+            val bmp = inputBitmap ?: return@Button
+            if (strokes.isEmpty()) {
+              Toast.makeText(context, "Draw over the object to erase first", Toast.LENGTH_SHORT).show()
+              return@Button
+            }
+            scope.launch {
+              isProcessing = true
+              try {
+                val mask = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(mask)
+                val sx = bmp.width.toFloat() / canvasWidthPx.coerceAtLeast(1)
+                val sy = bmp.height.toFloat() / canvasHeightPx.coerceAtLeast(1)
+                val scale = maxOf(sx, sy)
+                val paint = Paint().apply {
+                  color = android.graphics.Color.WHITE
+                  style = Paint.Style.STROKE
+                  strokeCap = Paint.Cap.ROUND
+                  strokeJoin = Paint.Join.ROUND
+                  isAntiAlias = true
+                }
+                strokes.forEach { (pts, width) ->
+                  paint.strokeWidth = width * scale
+                  if (pts.size == 1) {
+                    canvas.drawPoint(pts[0].x * sx, pts[0].y * sy, paint)
+                  } else {
+                    for (i in 0 until pts.size - 1) {
+                      canvas.drawLine(
+                        pts[i].x * sx,
+                        pts[i].y * sy,
+                        pts[i + 1].x * sx,
+                        pts[i + 1].y * sy,
+                        paint,
+                      )
+                    }
+                  }
+                }
+                val out = TfliteImageToImageHelper.inpaintMigan(context, bmp, mask)
+                outputBitmap = out
+                statusText = "Erased selected region (${out.width}×${out.height})."
+              } catch (e: Exception) {
+                statusText = "Error: ${e.message}"
+              } finally {
+                isProcessing = false
+              }
+            }
+          },
+          enabled = strokes.isNotEmpty() && !isProcessing,
+        ) {
+          Text("Erase")
+        }
+        OutlinedButton(
+          onClick = {
+            strokes.clear()
+            outputBitmap = null
+          },
+          enabled = strokes.isNotEmpty() && !isProcessing,
+        ) {
+          Text("Clear mask")
+        }
+      }
+    }
+
+    if (isProcessing) {
+      CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+    }
+
+    if (statusText.isNotEmpty()) {
+      Text(
+        statusText,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }

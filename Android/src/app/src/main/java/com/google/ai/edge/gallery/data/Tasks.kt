@@ -110,7 +110,7 @@ data class Task(
   val newFeature: Boolean = false,
 
   /** Whether to use theme color instead of the task tint color. */
-  val useThemeColor: Boolean = false,
+  val useThemeColor: Boolean = true,
 
   /** The default system prompt for this task. */
   val defaultSystemPrompt: String = "",
