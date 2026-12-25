@@ -19,6 +19,15 @@ object TfliteImageToImageHelper {
     return Interpreter(buffer, Interpreter.Options().apply { numThreads = threads })
   }
 
+  private fun layout3c(shape: IntArray, fallbackH: Int, fallbackW: Int): Triple<Int, Int, Boolean> =
+    if (shape.size == 4 && shape[1] == 3) {
+      Triple(shape[2].takeIf { it > 0 } ?: fallbackH, shape[3].takeIf { it > 0 } ?: fallbackW, true)
+    } else if (shape.size == 4) {
+      Triple(shape[1].takeIf { it > 0 } ?: fallbackH, shape[2].takeIf { it > 0 } ?: fallbackW, false)
+    } else {
+      Triple(fallbackH, fallbackW, false)
+    }
+
   suspend fun processImageToImage(
     context: Context,
     assetPath: String,
@@ -27,38 +36,63 @@ object TfliteImageToImageHelper {
     val interp = loadInterpreter(context, assetPath)
     try {
       val inShape = interp.getInputTensor(0).shape()
-      val inH = if (inShape.size >= 3 && inShape[1] > 0) inShape[1] else bitmap.height
-      val inW = if (inShape.size >= 3 && inShape[2] > 0) inShape[2] else bitmap.width
+      val (inH, inW, inNchw) = layout3c(inShape, bitmap.height, bitmap.width)
       val scaled = if (bitmap.width != inW || bitmap.height != inH) {
         Bitmap.createScaledBitmap(bitmap, inW, inH, true)
       } else {
         bitmap
       }
-      val pixels = IntArray(inW * inH)
+      val inCount = inW * inH
+      val pixels = IntArray(inCount)
       scaled.getPixels(pixels, 0, inW, 0, 0, inW, inH)
-      val input = Array(1) { Array(inH) { Array(inW) { FloatArray(3) } } }
-      for (y in 0 until inH) {
-        for (x in 0 until inW) {
-          val p = pixels[y * inW + x]
-          input[0][y][x][0] = ((p shr 16) and 0xFF) / 255f
-          input[0][y][x][1] = ((p shr 8) and 0xFF) / 255f
-          input[0][y][x][2] = (p and 0xFF) / 255f
+      if (scaled !== bitmap) scaled.recycle()
+
+      val inFloats = FloatArray(inCount * 3)
+      if (inNchw) {
+        for (i in 0 until inCount) {
+          val p = pixels[i]
+          inFloats[i] = ((p shr 16) and 0xFF) / 255f
+          inFloats[inCount + i] = ((p shr 8) and 0xFF) / 255f
+          inFloats[inCount * 2 + i] = (p and 0xFF) / 255f
+        }
+      } else {
+        for (i in 0 until inCount) {
+          val p = pixels[i]
+          val base = i * 3
+          inFloats[base] = ((p shr 16) and 0xFF) / 255f
+          inFloats[base + 1] = ((p shr 8) and 0xFF) / 255f
+          inFloats[base + 2] = (p and 0xFF) / 255f
         }
       }
+      val inBuf = ByteBuffer.allocateDirect(inCount * 3 * 4).order(ByteOrder.nativeOrder())
+      inBuf.asFloatBuffer().put(inFloats)
+      inBuf.rewind()
+
       val outShape = interp.getOutputTensor(0).shape()
-      val outH = outShape[1]
-      val outW = outShape[2]
-      val output = Array(1) { Array(outH) { Array(outW) { FloatArray(3) } } }
-      interp.run(input, output)
+      val (outH, outW, outNchw) = layout3c(outShape, inH, inW)
+      val outCount = outW * outH
+      val outBuf = ByteBuffer.allocateDirect(outCount * 3 * 4).order(ByteOrder.nativeOrder())
+      interp.run(inBuf, outBuf)
+      outBuf.rewind()
+      val outFloats = FloatArray(outCount * 3)
+      outBuf.asFloatBuffer().get(outFloats)
 
       val result = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-      val outPixels = IntArray(outW * outH)
-      for (y in 0 until outH) {
-        for (x in 0 until outW) {
-          val r = (output[0][y][x][0].coerceIn(0f, 1f) * 255f).toInt()
-          val g = (output[0][y][x][1].coerceIn(0f, 1f) * 255f).toInt()
-          val b = (output[0][y][x][2].coerceIn(0f, 1f) * 255f).toInt()
-          outPixels[y * outW + x] = Color.rgb(r, g, b)
+      val outPixels = IntArray(outCount)
+      if (outNchw) {
+        for (i in 0 until outCount) {
+          val r = (outFloats[i].coerceIn(0f, 1f) * 255f).toInt()
+          val g = (outFloats[outCount + i].coerceIn(0f, 1f) * 255f).toInt()
+          val b = (outFloats[outCount * 2 + i].coerceIn(0f, 1f) * 255f).toInt()
+          outPixels[i] = Color.rgb(r, g, b)
+        }
+      } else {
+        for (i in 0 until outCount) {
+          val base = i * 3
+          val r = (outFloats[base].coerceIn(0f, 1f) * 255f).toInt()
+          val g = (outFloats[base + 1].coerceIn(0f, 1f) * 255f).toInt()
+          val b = (outFloats[base + 2].coerceIn(0f, 1f) * 255f).toInt()
+          outPixels[i] = Color.rgb(r, g, b)
         }
       }
       result.setPixels(outPixels, 0, outW, 0, 0, outW, outH)
@@ -76,38 +110,56 @@ object TfliteImageToImageHelper {
     val interp = loadInterpreter(context, "migan_models/migan_fp16.tflite")
     try {
       val size = 512
+      val count = size * size
       val scaledImg = Bitmap.createScaledBitmap(bitmap, size, size, true)
       val scaledMask = Bitmap.createScaledBitmap(maskBitmap, size, size, true)
-      val imgPixels = IntArray(size * size)
-      val maskPixels = IntArray(size * size)
+      val imgPixels = IntArray(count)
+      val maskPixels = IntArray(count)
       scaledImg.getPixels(imgPixels, 0, size, 0, 0, size, size)
       scaledMask.getPixels(maskPixels, 0, size, 0, 0, size, size)
+      if (scaledImg !== bitmap) scaledImg.recycle()
+      if (scaledMask !== maskBitmap) scaledMask.recycle()
 
-      val input = Array(1) { Array(size) { Array(size) { FloatArray(4) } } }
-      for (y in 0 until size) {
-        for (x in 0 until size) {
-          val p = imgPixels[y * size + x]
-          val m = if (Color.alpha(maskPixels[y * size + x]) > 128 || Color.red(maskPixels[y * size + x]) > 128) 0f else 1f
-          input[0][y][x][0] = (((p shr 16) and 0xFF) / 127.5f) - 1f
-          input[0][y][x][1] = (((p shr 8) and 0xFF) / 127.5f) - 1f
-          input[0][y][x][2] = ((p and 0xFF) / 127.5f) - 1f
-          input[0][y][x][3] = m
+      // Exact MI-GAN 512 NCHW input from APK v3.5.8 (I0Iolooi.java:1020-1030):
+      // [keep - 0.5, R * keep, G * keep, B * keep], where keep=1 keeps the pixel and keep=0 erases it.
+      val inFloats = FloatArray(count * 4)
+      val keepMask = FloatArray(count)
+      for (i in 0 until count) {
+        val mp = maskPixels[i]
+        val isErased = Color.alpha(mp) > 128 || Color.red(mp) > 128
+        val keep = if (isErased) 0f else 1f
+        keepMask[i] = keep
+        inFloats[i] = keep - 0.5f
+        val p = imgPixels[i]
+        inFloats[count + i] = ((((p shr 16) and 0xFF) / 127.5f) - 1f) * keep
+        inFloats[count * 2 + i] = ((((p shr 8) and 0xFF) / 127.5f) - 1f) * keep
+        inFloats[count * 3 + i] = (((p and 0xFF) / 127.5f) - 1f) * keep
+      }
+      val inBuf = ByteBuffer.allocateDirect(count * 4 * 4).order(ByteOrder.nativeOrder())
+      inBuf.asFloatBuffer().put(inFloats)
+      inBuf.rewind()
+
+      val outBuf = ByteBuffer.allocateDirect(count * 3 * 4).order(ByteOrder.nativeOrder())
+      interp.run(inBuf, outBuf)
+      outBuf.rewind()
+      val outFloats = FloatArray(count * 3)
+      outBuf.asFloatBuffer().get(outFloats)
+
+      val outPixels = IntArray(count)
+      for (i in 0 until count) {
+        if (keepMask[i] >= 0.5f) {
+          outPixels[i] = imgPixels[i] or 0xFF000000.toInt()
+        } else {
+          val r = (((outFloats[i] + 1f) * 127.5f).coerceIn(0f, 255f)).toInt()
+          val g = (((outFloats[count + i] + 1f) * 127.5f).coerceIn(0f, 255f)).toInt()
+          val b = (((outFloats[count * 2 + i] + 1f) * 127.5f).coerceIn(0f, 255f)).toInt()
+          outPixels[i] = Color.rgb(r, g, b)
         }
       }
-      val output = Array(1) { Array(size) { Array(size) { FloatArray(3) } } }
-      interp.run(input, output)
-      val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-      val outPixels = IntArray(size * size)
-      for (y in 0 until size) {
-        for (x in 0 until size) {
-          val r = (((output[0][y][x][0] + 1f) * 127.5f).coerceIn(0f, 255f)).toInt()
-          val g = (((output[0][y][x][1] + 1f) * 127.5f).coerceIn(0f, 255f)).toInt()
-          val b = (((output[0][y][x][2] + 1f) * 127.5f).coerceIn(0f, 255f)).toInt()
-          outPixels[y * size + x] = Color.rgb(r, g, b)
-        }
-      }
-      out.setPixels(outPixels, 0, size, 0, 0, size, size)
-      Bitmap.createScaledBitmap(out, bitmap.width, bitmap.height, true)
+      val out = Bitmap.createBitmap(outPixels, size, size, Bitmap.Config.ARGB_8888)
+      val scaledOut = Bitmap.createScaledBitmap(out, bitmap.width, bitmap.height, true)
+      if (scaledOut !== out) out.recycle()
+      scaledOut
     } finally {
       interp.close()
     }
