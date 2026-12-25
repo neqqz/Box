@@ -10,6 +10,15 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -309,6 +318,7 @@ private fun MiganInpaintScreen() {
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
+      .animateContentSize(animationSpec = tween(240))
       .padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -324,7 +334,24 @@ private fun MiganInpaintScreen() {
 
     val outBmp = outputBitmap
     val inBmp = inputBitmap
-    if (outBmp != null) {
+    val stage = when {
+      outBmp != null -> "result"
+      inBmp != null -> "canvas"
+      else -> "empty"
+    }
+    AnimatedContent(
+      targetState = stage,
+      transitionSpec = {
+        fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
+      },
+      label = "inpaint_stage",
+    ) { currentStage ->
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+    if (currentStage == "result" && outBmp != null) {
       Image(
         bitmap = outBmp.asImageBitmap(),
         contentDescription = "Inpainted image",
@@ -374,7 +401,7 @@ private fun MiganInpaintScreen() {
           Text("Reset", maxLines = 1)
         }
       }
-    } else if (inBmp != null) {
+    } else if (currentStage == "canvas" && inBmp != null) {
       Text(
         "Paint over what you want to remove",
         style = MaterialTheme.typography.bodyMedium,
@@ -514,13 +541,23 @@ private fun MiganInpaintScreen() {
           Text("Clear mask")
         }
       }
+      }
+    }
     }
 
-    if (isProcessing) {
+    AnimatedVisibility(
+      visible = isProcessing,
+      enter = fadeIn(tween(180)) + expandVertically(),
+      exit = fadeOut(tween(150)) + shrinkVertically(),
+    ) {
       CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
     }
 
-    if (statusText.isNotEmpty()) {
+    AnimatedVisibility(
+      visible = statusText.isNotEmpty(),
+      enter = fadeIn(tween(200)) + expandVertically(),
+      exit = fadeOut(tween(150)) + shrinkVertically(),
+    ) {
       Text(
         statusText,
         style = MaterialTheme.typography.bodySmall,

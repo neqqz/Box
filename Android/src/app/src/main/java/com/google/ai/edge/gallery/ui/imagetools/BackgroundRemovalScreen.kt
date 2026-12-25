@@ -6,6 +6,16 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -110,6 +120,7 @@ fun BackgroundRemovalScreen() {
     Column(
       modifier = Modifier
         .verticalScroll(rememberScrollState())
+        .animateContentSize(animationSpec = tween(250))
         .padding(horizontal = 16.dp)
         .padding(bottom = bottomBarPadding + 16.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -117,16 +128,29 @@ fun BackgroundRemovalScreen() {
     ) {
       Spacer(modifier = Modifier.height(8.dp))
 
-      val src = sourceBitmap
+      AnimatedContent(
+        targetState = sourceBitmap,
+        transitionSpec = {
+          fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(180))
+        },
+        label = "bg_removal_source",
+      ) { src ->
       if (src == null) {
         BgPickPlaceholderCard(onClick = { picker.launch("image/*") })
       } else {
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(16.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         val res = resultBitmap
         val shown = res ?: src
 
         Card(modifier = Modifier.fillMaxWidth()) {
           Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+              .animateContentSize(animationSpec = tween(220))
+              .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
@@ -141,11 +165,17 @@ fun BackgroundRemovalScreen() {
               if (res != null) {
                 Checkerboard(modifier = Modifier.fillMaxSize())
               }
-              Image(
-                bitmap = shown.asImageBitmap(),
-                contentDescription = if (res != null) "Result" else "Source",
-                modifier = Modifier.fillMaxSize(),
-              )
+              Crossfade(
+                targetState = shown,
+                animationSpec = tween(280),
+                label = "bg_removal_image",
+              ) { bmp ->
+                Image(
+                  bitmap = bmp.asImageBitmap(),
+                  contentDescription = if (res != null) "Result" else "Source",
+                  modifier = Modifier.fillMaxSize(),
+                )
+              }
             }
 
             Row(
@@ -156,25 +186,33 @@ fun BackgroundRemovalScreen() {
               IconButton(onClick = { picker.launch("image/*") }) {
                 Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Change image")
               }
-              if (res != null) {
-                IconButton(
-                  onClick = {
-                    scope.launch {
-                      val ok = withContext(Dispatchers.IO) {
-                        saveBitmapToGallery(context, res, "box_bg")
+              AnimatedVisibility(
+                visible = res != null,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(150)),
+              ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                  IconButton(
+                    onClick = {
+                      val toSave = res ?: return@IconButton
+                      scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                          saveBitmapToGallery(context, toSave, "box_bg")
+                        }
+                        snackbarMessage = if (ok) "Saved to Pictures" else "Save failed"
                       }
-                      snackbarMessage = if (ok) "Saved to Pictures" else "Save failed"
-                    }
-                  },
-                ) {
-                  Icon(Icons.Outlined.SaveAlt, contentDescription = "Save")
-                }
-                IconButton(
-                  onClick = {
-                    scope.launch { shareCutoutBitmap(context, res) }
-                  },
-                ) {
-                  Icon(Icons.Outlined.Share, contentDescription = "Share")
+                    },
+                  ) {
+                    Icon(Icons.Outlined.SaveAlt, contentDescription = "Save")
+                  }
+                  IconButton(
+                    onClick = {
+                      val toShare = res ?: return@IconButton
+                      scope.launch { shareCutoutBitmap(context, toShare) }
+                    },
+                  ) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share")
+                  }
                 }
               }
             }
@@ -240,7 +278,11 @@ fun BackgroundRemovalScreen() {
           }
         }
 
-        if (resultBitmap != null) {
+        AnimatedVisibility(
+          visible = resultBitmap != null,
+          enter = fadeIn(tween(200)) + expandVertically(),
+          exit = fadeOut(tween(150)) + shrinkVertically(),
+        ) {
           OutlinedButton(
             onClick = { resultBitmap = null },
             modifier = Modifier.fillMaxWidth(),
@@ -248,6 +290,8 @@ fun BackgroundRemovalScreen() {
             Text("Reset to Original")
           }
         }
+        }
+      }
       }
     }
 
