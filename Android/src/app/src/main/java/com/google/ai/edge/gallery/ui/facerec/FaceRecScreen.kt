@@ -24,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +77,7 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
   var faceToSave by remember { mutableStateOf<RecognizedFace?>(null) }
   var nameInput by remember { mutableStateOf("") }
   var confirmClear by remember { mutableStateOf(false) }
+  var confirmClearInSettings by remember { mutableStateOf(false) }
   var idToDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
 
   val imagePicker = rememberLauncherForActivityResult(
@@ -109,62 +111,97 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
             Text("Clear all (${uiState.savedFaces.size})")
           }
         }
-        IconButton(onClick = { showSettings = !showSettings }) {
+        IconButton(onClick = {
+          confirmClearInSettings = false
+          showSettings = true
+        }) {
           Icon(Icons.Rounded.Settings, contentDescription = "Settings")
         }
       }
     }
 
     if (showSettings) {
-      Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-          modifier = Modifier.fillMaxWidth().padding(12.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Text("Match strictness: ${(strictness * 100).toInt()}%", style = MaterialTheme.typography.titleSmall)
-          Text(
-            "Higher = stricter (fewer false matches). 55% is the calibrated default.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Slider(
-            value = strictness,
-            onValueChange = {
-              strictness = it
-              prefs.edit().putFloat("facerec_strictness", it).apply()
-            },
-            valueRange = 0.30f..0.85f,
-          )
-          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Default to front camera", modifier = Modifier.weight(1f))
-            Switch(checked = frontCam, onCheckedChange = {
-              frontCam = it
-              prefs.edit().putBoolean("facerec_front_camera", it).apply()
-            })
-          }
-          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Show match %", modifier = Modifier.weight(1f))
-            Switch(checked = showMatchPct, onCheckedChange = {
-              showMatchPct = it
-              prefs.edit().putBoolean("facerec_show_match_pct", it).apply()
-            })
-          }
-          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text("Show face mesh (live)")
-              Text(
-                "Overlays the 468-point mesh — slower per frame.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+      AlertDialog(
+        onDismissRequest = {
+          confirmClearInSettings = false
+          showSettings = false
+        },
+        title = { Text("Settings") },
+        text = {
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+              "Match strictness: ${(strictness * 100).toInt()}%",
+              style = MaterialTheme.typography.bodyMedium,
+            )
+            Slider(
+              value = strictness.coerceIn(0.3f, 0.9f),
+              onValueChange = {
+                strictness = it
+                prefs.edit().putFloat("facerec_strictness", it).apply()
+              },
+              valueRange = 0.3f..0.9f,
+            )
+            Text(
+              "Higher = stricter (fewer false matches). 55% is the calibrated default.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+              Text("Default to front camera", modifier = Modifier.weight(1f))
+              Switch(checked = frontCam, onCheckedChange = {
+                frontCam = it
+                prefs.edit().putBoolean("facerec_front_camera", it).apply()
+              })
             }
-            Switch(checked = showFaceMesh, onCheckedChange = {
-              showFaceMesh = it
-              prefs.edit().putBoolean("facerec_show_mesh", it).apply()
-            })
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+              Text("Show match %", modifier = Modifier.weight(1f))
+              Switch(checked = showMatchPct, onCheckedChange = {
+                showMatchPct = it
+                prefs.edit().putBoolean("facerec_show_match_pct", it).apply()
+              })
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Show face mesh (live)")
+                Text(
+                  "Overlays the 468-point mesh — slower per frame.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(checked = showFaceMesh, onCheckedChange = {
+                showFaceMesh = it
+                prefs.edit().putBoolean("facerec_show_mesh", it).apply()
+              })
+            }
+            HorizontalDivider()
+            if (confirmClearInSettings) {
+              Text(
+                "Delete ALL saved faces? This can't be undone.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                  viewModel.deleteAllFaces()
+                  confirmClearInSettings = false
+                }) { Text("Delete all") }
+                TextButton(onClick = { confirmClearInSettings = false }) { Text("Cancel") }
+              }
+            } else {
+              TextButton(onClick = { confirmClearInSettings = true }) {
+                Text("Delete all saved faces")
+              }
+            }
           }
-        }
-      }
+        },
+        confirmButton = {
+          TextButton(onClick = {
+            confirmClearInSettings = false
+            showSettings = false
+          }) { Text("Done") }
+        },
+      )
     }
 
     if (uiState.isProcessing) {

@@ -502,12 +502,12 @@ fun MainUi(
               Text(
                 stringResource(R.string.mobile_actions_title),
                 style = MaterialTheme.typography.headlineLarge,
-                color = getTaskIconColor(task = task),
+                color = MaterialTheme.colorScheme.onSurface,
               )
               Text(
                 stringResource(R.string.mobile_actions_description),
                 style = MaterialTheme.typography.bodyMedium,
-                color = getTaskIconColor(task = task),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
               Column {
                 Text(

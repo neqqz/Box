@@ -418,7 +418,12 @@ class SketchTask @Inject constructor() : CustomTask {
   override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
   @Composable override fun MainScreen(data: Any) {
-    ImageProcessingScreen("Convert to Sketch", "Sketches") { _, bmp ->
+    ImageProcessingScreen(
+      actionLabel = "Sketch",
+      saveFolder = "Sketches",
+      chooseEmptyLabel = "Choose portrait",
+      chooseDifferentLabel = "Choose a different portrait",
+    ) { _, bmp ->
       val out = withContext(Dispatchers.Default) { applyPencilSketch(bmp) }
       out to "Converted to pencil sketch (${out.width}×${out.height})."
     }
@@ -668,7 +673,7 @@ class SupertonicTask @Inject constructor() : CustomTask {
   }
   @Composable override fun MainScreen(data: Any) {
     val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
-    TtsScreen(selectedModel)
+    com.google.ai.edge.gallery.ui.tts.SupertonicScreen(selectedModel)
   }
 }
 

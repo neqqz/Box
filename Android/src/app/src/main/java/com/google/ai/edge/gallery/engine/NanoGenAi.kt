@@ -85,6 +85,7 @@ object NanoGenAi {
         "Shorten" -> RewriterOptions.OutputType.SHORTEN
         "Professional" -> RewriterOptions.OutputType.PROFESSIONAL
         "Friendly" -> RewriterOptions.OutputType.FRIENDLY
+        "Emojify" -> RewriterOptions.OutputType.EMOJIFY
         "Concise" -> RewriterOptions.OutputType.SHORTEN
         else -> RewriterOptions.OutputType.REPHRASE
       }
