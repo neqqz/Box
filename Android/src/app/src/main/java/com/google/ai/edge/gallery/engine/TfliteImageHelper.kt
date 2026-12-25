@@ -39,10 +39,11 @@ object TfliteImageHelper {
       cache.getOrPut(assetPath) { CachedInterpreter(createInterpreter(context, assetPath)) }
     }
 
-  suspend fun preload(context: Context, assetPath: String) =
+  suspend fun preload(context: Context, assetPath: String) {
     withContext(Dispatchers.Default) {
       getOrLoad(context.applicationContext, assetPath)
     }
+  }
 
   fun release(assetPath: String) {
     val entry = synchronized(cacheLock) { cache.remove(assetPath) } ?: return
