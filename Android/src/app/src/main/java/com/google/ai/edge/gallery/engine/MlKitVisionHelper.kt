@@ -1,12 +1,6 @@
 package com.google.ai.edge.gallery.engine
 
 import android.graphics.Bitmap
-import com.google.mlkit.genai.common.FeatureStatus
-import com.google.mlkit.genai.prompt.Generation
-import com.google.mlkit.genai.prompt.GenerativeModel
-import com.google.mlkit.genai.prompt.ImagePart
-import com.google.mlkit.genai.prompt.TextPart
-import com.google.mlkit.genai.prompt.generateContentRequest
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
@@ -24,56 +18,6 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 object MlKitVisionHelper {
-
-  suspend fun checkGeminiNanoStatus(): String {
-    var client: GenerativeModel? = null
-    return try {
-      client = Generation.getClient()
-      when (client.checkStatus()) {
-        FeatureStatus.AVAILABLE -> "Available (Gemini Nano ready)"
-        FeatureStatus.DOWNLOADABLE -> "Downloadable (requires Wi-Fi & charging)"
-        FeatureStatus.DOWNLOADING -> "Downloading via AICore…"
-        else -> "Unavailable on this device (requires AICore / Gemini Nano)"
-      }
-    } catch (t: Throwable) {
-      "Unavailable on this device (AICore / Gemini Nano not supported)"
-    } finally {
-      try {
-        client?.close()
-      } catch (_: Throwable) {}
-    }
-  }
-
-  suspend fun runGeminiNanoPrompt(prompt: String, bitmap: Bitmap? = null): String {
-    var client: GenerativeModel? = null
-    return try {
-      client = Generation.getClient()
-      when (client.checkStatus()) {
-        FeatureStatus.AVAILABLE -> {
-          val request = if (bitmap != null) {
-            generateContentRequest(ImagePart(bitmap), TextPart(prompt)) {}
-          } else {
-            generateContentRequest(TextPart(prompt)) {}
-          }
-          val response = client.generateContent(request)
-          response.candidates.firstOrNull()?.text?.trim()?.ifEmpty { "(empty response)" }
-            ?: "(no response)"
-        }
-        FeatureStatus.DOWNLOADABLE -> "Gemini Nano model is downloadable via AICore (Wi-Fi + charging required)."
-        FeatureStatus.DOWNLOADING -> "AICore is currently downloading Gemini Nano…"
-        else -> "Gemini Nano is unavailable on this device (requires AICore support)."
-      }
-    } catch (t: Throwable) {
-      "Unavailable: ${t.message ?: t::class.simpleName}"
-    } finally {
-      try {
-        client?.close()
-      } catch (_: Throwable) {}
-    }
-  }
-
-  suspend fun describeWithGeminiNano(bitmap: Bitmap): String =
-    runGeminiNanoPrompt("Describe this image concisely.", bitmap)
 
   suspend fun detectFaces(bitmap: Bitmap): List<String> {
     val options = FaceDetectorOptions.Builder()
