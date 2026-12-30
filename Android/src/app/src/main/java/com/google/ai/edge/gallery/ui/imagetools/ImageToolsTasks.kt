@@ -53,9 +53,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,7 +79,7 @@ import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Category
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
-import com.google.ai.edge.gallery.engine.TfliteImageHelper
+import com.google.ai.edge.gallery.engine.ImageModel
 import com.google.ai.edge.gallery.engine.TfliteImageToImageHelper
 import com.google.ai.edge.gallery.ui.nanohub.NanoHubScreen
 import dagger.Module
@@ -281,7 +278,7 @@ fun ImageProcessingScreen(
 }
 
 @Composable
-private fun MiganInpaintScreen() {
+private fun MiganInpaintScreen(model: ImageModel) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var inputBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -290,21 +287,6 @@ private fun MiganInpaintScreen() {
   var brushSize by remember { mutableFloatStateOf(40f) }
   var isProcessing by remember { mutableStateOf(false) }
   var statusText by remember { mutableStateOf("") }
-  val session = remember { TfliteImageToImageHelper.MiganSession(context.applicationContext) }
-  LaunchedEffect(session) {
-    try {
-      try {
-        session.prepare()
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        statusText = "Error: ${e.message}"
-      }
-      awaitCancellation()
-    } finally {
-      session.close()
-    }
-  }
   val strokes = remember { mutableStateListOf<Pair<List<Offset>, Float>>() }
   var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
   var canvasWidthPx by remember { mutableIntStateOf(1) }
@@ -508,7 +490,7 @@ private fun MiganInpaintScreen() {
                     }
                   }
                 }
-                val out = session.inpaint(bmp, mask)
+                val out = TfliteImageToImageHelper.inpaint(model, bmp, mask)
                 outputBitmap = out
                 statusText = "Erased selected region (${out.width}×${out.height})."
               } catch (e: Exception) {
@@ -559,7 +541,35 @@ private fun bundledModel(name: String, info: String, file: String, assetPath: St
     showRunAgainButton = false,
   )
 
-class BackgroundRemovalTask @Inject constructor() : CustomTask {
+abstract class BundledImageTask : CustomTask {
+  final override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    val image = try {
+      ImageModel(context, model.localModelFilePathOverride)
+    } catch (e: Exception) {
+      onDone(e.message?.takeIf { it.isNotBlank() } ?: "Could not initialize ${model.name}")
+      return
+    }
+    model.instance = image
+    onDone("")
+  }
+
+  final override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
+    (model.instance as? ImageModel)?.close()
+    onDone()
+  }
+
+  @Composable
+  final override fun MainScreen(data: Any) {
+    val selected = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
+    val image = selected.instance as? ImageModel ?: return
+    ImageScreen(selected, image)
+  }
+
+  @Composable
+  abstract fun ImageScreen(selected: Model, image: ImageModel)
+}
+
+class BackgroundRemovalTask @Inject constructor() : BundledImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.BACKGROUND_REMOVAL,
     label = "Background Removal",
@@ -574,20 +584,13 @@ class BackgroundRemovalTask @Inject constructor() : CustomTask {
     ),
   )
 
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = "bundled"
-    onDone("")
-  }
-
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
-
   @Composable
-  override fun MainScreen(data: Any) {
-    BackgroundRemovalScreen()
+  override fun ImageScreen(selected: Model, image: ImageModel) {
+    BackgroundRemovalScreen(image)
   }
 }
 
-class RestoreTask @Inject constructor() : CustomTask {
+class RestoreTask @Inject constructor() : BundledImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.RESTORE,
     label = "Restore",
@@ -601,25 +604,16 @@ class RestoreTask @Inject constructor() : CustomTask {
     ),
   )
 
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = model.localModelFilePathOverride
-    onDone("")
-  }
-
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
-
   @Composable
-  override fun MainScreen(data: Any) {
-    val selected = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
-    val asset = selected.localModelFilePathOverride.ifEmpty { "restore_models/nafnet_gopro_fp16.tflite" }
-    ImageProcessingScreen("Restore Image", "Restored") { ctx, bmp ->
-      val out = TfliteImageToImageHelper.processImageToImage(ctx, asset, bmp)
+  override fun ImageScreen(selected: Model, image: ImageModel) {
+    ImageProcessingScreen("Restore Image", "Restored") { _, bmp ->
+      val out = TfliteImageToImageHelper.processImageToImage(image, bmp)
       out to "Restored with ${selected.name} (${out.width}×${out.height})."
     }
   }
 }
 
-class UpscaleTask @Inject constructor() : CustomTask {
+class UpscaleTask @Inject constructor() : BundledImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.UPSCALE,
     label = "Upscale",
@@ -635,25 +629,16 @@ class UpscaleTask @Inject constructor() : CustomTask {
     ),
   )
 
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = model.localModelFilePathOverride
-    onDone("")
-  }
-
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
-
   @Composable
-  override fun MainScreen(data: Any) {
-    val selected = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
-    val asset = selected.localModelFilePathOverride.ifEmpty { "upscale_models/xlsr.tflite" }
-    ImageProcessingScreen("Upscale 4×", "Upscaled") { ctx, bmp ->
-      val out = TfliteImageToImageHelper.processImageToImage(ctx, asset, bmp)
+  override fun ImageScreen(selected: Model, image: ImageModel) {
+    ImageProcessingScreen("Upscale 4×", "Upscaled") { _, bmp ->
+      val out = TfliteImageToImageHelper.processImageToImage(image, bmp)
       out to "Upscaled to ${out.width}×${out.height} using ${selected.name}."
     }
   }
 }
 
-class MobileNetTask @Inject constructor() : CustomTask {
+class MobileNetTask @Inject constructor() : BundledImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.MOBILENET,
     label = "Identify",
@@ -669,22 +654,13 @@ class MobileNetTask @Inject constructor() : CustomTask {
     ),
   )
 
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = model.localModelFilePathOverride
-    onDone("")
-  }
-
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
-
   @Composable
-  override fun MainScreen(data: Any) {
-    val selected = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
-    val asset = selected.localModelFilePathOverride.ifEmpty { "mobilenet_models/mobilenet_v2_int8.tflite" }
-    IdentifyScreen(asset)
+  override fun ImageScreen(selected: Model, image: ImageModel) {
+    IdentifyScreen(image)
   }
 }
 
-class MiganTask @Inject constructor() : CustomTask {
+class MiganTask @Inject constructor() : BundledImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.MIGAN,
     label = "Erase",
@@ -697,16 +673,9 @@ class MiganTask @Inject constructor() : CustomTask {
     ),
   )
 
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
-    model.instance = "bundled"
-    onDone("")
-  }
-
-  override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
-
   @Composable
-  override fun MainScreen(data: Any) {
-    MiganInpaintScreen()
+  override fun ImageScreen(selected: Model, image: ImageModel) {
+    MiganInpaintScreen(image)
   }
 }
 

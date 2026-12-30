@@ -73,14 +73,7 @@ class NanoGenAi(private val context: Context) {
     val model = prompt.value
     when (model.checkStatus()) {
       FeatureStatus.AVAILABLE -> {
-        try {
-          model.warmup()
-        } catch (e: CancellationException) {
-          throw e
-        } catch (_: Exception) {
-          // AICore can still load on the first request if speculative warmup fails.
-          return@guarded "Available (on demand)"
-        }
+        model.warmup()
         "Available (Gemini Nano ready)"
       }
       FeatureStatus.DOWNLOADABLE -> "Downloadable (requires Wi-Fi & charging)"
@@ -111,7 +104,7 @@ class NanoGenAi(private val context: Context) {
       else -> "Gemini Nano is unavailable on this device (requires AICore support)."
     }
 
-  suspend fun summarize(text: String): String = guarded {
+  private fun obtainSummarizer(): Summarizer {
     val client =
       summarizer
         ?: Summarization.getClient(
@@ -122,11 +115,25 @@ class NanoGenAi(private val context: Context) {
               .build()
           )
           .also { summarizer = it }
+    return client
+  }
+
+  suspend fun prepareSummarizer(): String = guarded {
+    val client = obtainSummarizer()
+    statusMessage(client.checkFeatureStatus().get())?.let {
+      return@guarded it
+    }
+    client.prepareInferenceEngine().get()
+    ""
+  }
+
+  suspend fun summarize(text: String): String = guarded {
+    val client = obtainSummarizer()
     statusMessage(client.checkFeatureStatus().get())
       ?: client.runInference(SummarizationRequest.builder(text).build()).get().summary
   }
 
-  suspend fun proofread(text: String): String = guarded {
+  private fun obtainProofreader(): Proofreader {
     val client =
       proofreader
         ?: Proofreading.getClient(
@@ -136,6 +143,20 @@ class NanoGenAi(private val context: Context) {
               .build()
           )
           .also { proofreader = it }
+    return client
+  }
+
+  suspend fun prepareProofreader(): String = guarded {
+    val client = obtainProofreader()
+    statusMessage(client.checkFeatureStatus().get())?.let {
+      return@guarded it
+    }
+    client.prepareInferenceEngine().get()
+    ""
+  }
+
+  suspend fun proofread(text: String): String = guarded {
+    val client = obtainProofreader()
     statusMessage(client.checkFeatureStatus().get())
       ?: (client
         .runInference(ProofreadingRequest.builder(text).build())
@@ -145,7 +166,7 @@ class NanoGenAi(private val context: Context) {
         ?.text ?: "(no suggestions)")
   }
 
-  suspend fun rewrite(text: String, tone: String): String = guarded {
+  private fun obtainRewriter(tone: String): Rewriter {
     val outputType =
       when (tone) {
         "Elaborate" -> RewriterOptions.OutputType.ELABORATE
@@ -170,6 +191,20 @@ class NanoGenAi(private val context: Context) {
               .build()
           )
           .also { rewriter = it }
+    return client
+  }
+
+  suspend fun prepareRewriter(tone: String): String = guarded {
+    val client = obtainRewriter(tone)
+    statusMessage(client.checkFeatureStatus().get())?.let {
+      return@guarded it
+    }
+    client.prepareInferenceEngine().get()
+    ""
+  }
+
+  suspend fun rewrite(text: String, tone: String): String = guarded {
+    val client = obtainRewriter(tone)
     statusMessage(client.checkFeatureStatus().get())
       ?: (client
         .runInference(RewritingRequest.builder(text).build())
@@ -179,12 +214,26 @@ class NanoGenAi(private val context: Context) {
         ?.text ?: "(no result)")
   }
 
-  suspend fun describeImage(bitmap: Bitmap): String = guarded {
+  private fun obtainImageDescriber(): ImageDescriber {
     val client =
       describer
         ?: ImageDescription.getClient(ImageDescriberOptions.builder(context).build()).also {
           describer = it
         }
+    return client
+  }
+
+  suspend fun prepareImageDescriber(): String = guarded {
+    val client = obtainImageDescriber()
+    statusMessage(client.checkFeatureStatus().get())?.let {
+      return@guarded it
+    }
+    client.prepareInferenceEngine().get()
+    ""
+  }
+
+  suspend fun describeImage(bitmap: Bitmap): String = guarded {
+    val client = obtainImageDescriber()
     statusMessage(client.checkFeatureStatus().get())
       ?: client.runInference(ImageDescriptionRequest.builder(bitmap).build()).get().description
   }

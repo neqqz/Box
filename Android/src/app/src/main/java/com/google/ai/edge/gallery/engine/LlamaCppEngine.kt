@@ -95,7 +95,7 @@ class LlamaCppEngine {
                         instance.addChatMessage(role, content)
                     }
 
-                    if (prewarm && conversationHistory.isNotEmpty()) {
+                    if (systemPrompt.isNotBlank() || (prewarm && conversationHistory.isNotEmpty())) {
                         instance.prewarmHistory()
                     }
 
@@ -117,6 +117,7 @@ class LlamaCppEngine {
     fun unloadModel() {
         stateLock.withLock {
             generationJob?.cancel()
+            resetJob?.cancel()
             loadJob?.cancel()
             isModelLoaded.set(false)
             isGenerating = false
@@ -139,11 +140,15 @@ class LlamaCppEngine {
         onError: (Exception) -> Unit = {},
     ) {
         stateLock.withLock {
-            generationJob?.cancel()
+            val previousGeneration = generationJob
+            val previousReset = resetJob
+            previousGeneration?.cancel()
             isGenerating = false
 
             resetJob = CoroutineScope(Dispatchers.Default).launch {
                 try {
+                    previousGeneration?.join()
+                    previousReset?.join()
                     if (instance.isLoaded()) {
                         instance.resetConversation()
                     } else {
@@ -153,6 +158,7 @@ class LlamaCppEngine {
 
                     if (systemPrompt.isNotBlank()) {
                         instance.addSystemPrompt(systemPrompt)
+                        instance.prewarmHistory()
                     }
 
                     isModelLoaded.set(true)
@@ -180,59 +186,41 @@ class LlamaCppEngine {
                 return
             }
 
-            generationJob?.cancel()
-
+            val previousGeneration = generationJob
+            val pendingReset = resetJob
+            previousGeneration?.cancel()
             generationJob = CoroutineScope(Dispatchers.Default).launch {
                 try {
-                    resetJob?.join()
+                    previousGeneration?.join()
+                    pendingReset?.join()
                     isGenerating = true
                     lastTokensPerSecond = -1f
-                    var fullResponse = ""
-                    var lastDisplayed = ""
-
-                    // Stop generation at any of these tokens — covers ChatML (Qwen/Mistral),
-                    // Llama-3 instruct, and generic EOS. Without this the model talks to itself.
-                    val stopSequences = listOf(
-                        "<|im_end|>",    // ChatML — Qwen, Mistral, etc.
-                        "<|eot_id|>",    // Llama-3
-                        "<|endoftext|>", // GPT-style EOS
-                        "<|im_start|>",  // Model starting a new turn (should have stopped already)
-                    )
-                    var shouldStop = false
-
+                    val output = LlamaOutput()
+                    var lastUpdate = 0L
+                    val started = System.nanoTime()
+                    suspend fun publish() {
+                        val delta = output.delta()
+                        if (delta.isEmpty()) return
+                        if (lastUpdate == 0L) {
+                            android.util.Log.d("LlamaCppEngine", "First visible text: ${(System.nanoTime() - started) / 1_000_000} ms")
+                        }
+                        lastUpdate = System.nanoTime()
+                        withContext(Dispatchers.Main) { onToken(delta) }
+                    }
                     val duration = measureTime {
                         instance.getResponseAsFlow(query)
-                            .takeWhile { !shouldStop }
-                            .collect { piece ->
-                                fullResponse += piece
-
-                                // Detect the earliest stop sequence and truncate
-                                val stopIdx = stopSequences
-                                    .mapNotNull { seq -> fullResponse.indexOf(seq).takeIf { it >= 0 } }
-                                    .minOrNull()
-                                if (stopIdx != null) {
-                                    fullResponse = fullResponse.substring(0, stopIdx)
-                                    shouldStop = true
-                                    return@collect
-                                }
-
-                                // Send only the NEW portion (delta) so the ViewModel can append
-                                // correctly. Sending the full string caused "hello hello hello..."
-                                val displayResponse = cleanModelOutput(fullResponse, isFinal = false)
-                                val delta = if (displayResponse.length > lastDisplayed.length) {
-                                    displayResponse.substring(lastDisplayed.length)
-                                } else ""
-                                lastDisplayed = displayResponse
-
-                                if (delta.isNotEmpty()) {
-                                    withContext(Dispatchers.Main) { onToken(delta) }
-                                }
+                            .takeWhile { piece ->
+                                output.append(piece)
+                                !output.stopped
                             }
+                            .collect {
+                                // Deliver the first visible text immediately. Coalesce only fast bursts.
+                                if (lastUpdate == 0L || System.nanoTime() - lastUpdate >= 32_000_000L) publish()
+                            }
+                        output.finish()
+                        publish()
                     }
-
-                    val finalResponse = cleanModelOutput(fullResponse, isFinal = true).ifBlank {
-                        if (fullResponse.isNotBlank()) "(No visible content produced)" else "(Empty response)"
-                    }
+                    val finalResponse = output.response().ifBlank { "(No visible content produced)" }
 
                     val tps = instance.getResponseGenerationSpeed()
                     lastTokensPerSecond = tps
@@ -257,31 +245,6 @@ class LlamaCppEngine {
                 }
             }
         }
-    }
-
-    private fun cleanModelOutput(raw: String, isFinal: Boolean): String {
-        var cleaned = raw
-            // ChatML tokens (Qwen, Mistral, etc.)
-            .replace(Regex("<\\|im_start\\|>(system|user|assistant)\\n?", RegexOption.IGNORE_CASE), "")
-            .replace("<|im_end|>", "")
-            .replace("<|endoftext|>", "")
-            .replace("<|eot_id|>", "")
-            // Thinking blocks
-            .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
-            .replace(Regex("<think>.*", RegexOption.DOT_MATCHES_ALL), "")
-            // Gemma turn tokens
-            .replace(Regex("<start_of_turn>.*?\\n", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<end_of_turn>", RegexOption.IGNORE_CASE), "")
-            // Misc
-            .replace(Regex("<turn\\|.*?\\|>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<\\|turn_end\\|>", RegexOption.IGNORE_CASE), "")
-            .replace("System instruction:", "")
-
-        if (isFinal) {
-            cleaned = cleaned.replace(Regex("<.*$", RegexOption.IGNORE_CASE), "")
-        }
-
-        return cleaned.trim()
     }
 
     fun stopGeneration() {

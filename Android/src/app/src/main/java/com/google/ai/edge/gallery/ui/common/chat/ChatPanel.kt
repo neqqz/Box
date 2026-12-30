@@ -784,8 +784,7 @@ fun ChatPanel(
         modelPreparing = uiState.preparing,
         imageCount = imageCountToLastConfigChange,
         audioClipMessageCount = 0,
-        modelInitializing =
-          modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZING,
+        modelInitializing = !modelManagerUiState.isModelInitialized(selectedModel),
         textFieldPlaceHolderRes = task.textInputPlaceHolderRes,
         onValueChanged = { curMessage = it },
         onSendMessage = { msgs ->

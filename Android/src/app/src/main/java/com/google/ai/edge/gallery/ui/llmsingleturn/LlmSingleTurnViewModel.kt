@@ -76,7 +76,7 @@ class LlmSingleTurnViewModel @Inject constructor() : ViewModel() {
         supportImage = supportImage,
         supportAudio = supportAudio,
       )
-      delay(500)
+      if (model.instance !is com.google.ai.edge.gallery.engine.LlamaCppEngine) delay(500)
 
       // Run inference.
       var firstRun = true

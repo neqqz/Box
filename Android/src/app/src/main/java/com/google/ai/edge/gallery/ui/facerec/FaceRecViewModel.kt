@@ -166,6 +166,13 @@ class FaceRecViewModel @Inject constructor(
     }
   }
 
+  suspend fun prepare(context: Context) = withContext(Dispatchers.Default) {
+    ensureInterpreter(context)
+    interpreter!!.allocateTensors()
+    faceDetector
+    Unit
+  }
+
   private fun ensureInterpreter(context: Context) {
     if (interpreter != null) return
     val bytes = context.assets.open("facerec_models/mobilefacenet.tflite").use { it.readBytes() }

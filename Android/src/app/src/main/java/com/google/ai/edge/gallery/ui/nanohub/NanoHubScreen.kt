@@ -87,6 +87,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -206,12 +207,18 @@ fun NanoHubScreen() {
   var cameraMode by remember { mutableStateOf(false) }
   var chatResetKey by remember { mutableIntStateOf(0) }
   var chatStarted by remember { mutableStateOf(false) }
+  var warming by remember { mutableStateOf(true) }
+  var warmupAttempt by remember { mutableIntStateOf(0) }
+  val promptReady = !warming && nanoStatus.startsWith("Available")
   val nanoUnavailable = nanoStatus.startsWith("Unavailable")
 
   val nano = remember { NanoGenAi(context.applicationContext) }
+  LaunchedEffect(nano, warmupAttempt) {
+    nanoStatus = nano.warmup()
+    warming = false
+  }
   LaunchedEffect(nano) {
     try {
-      nanoStatus = nano.warmup()
       awaitCancellation()
     } finally {
       nano.close()
@@ -291,7 +298,16 @@ fun NanoHubScreen() {
             }
           )
         }
-        when (currentTool) {
+        if ((currentTool == NanoHubTool.CHAT || currentTool == NanoHubTool.PROMPT) && !promptReady) {
+          if (!nanoUnavailable) NanoBanner(nanoStatus)
+          if (!warming) {
+            TextButton(onClick = {
+              warming = true
+              nanoStatus = "Initializing model…"
+              warmupAttempt++
+            }) { Text("Retry") }
+          }
+        } else when (currentTool) {
           NanoHubTool.SUMMARIZE,
           NanoHubTool.PROOFREAD,
           NanoHubTool.REWRITE,
@@ -516,6 +532,15 @@ private fun NanoTextToolView(nano: NanoGenAi, tool: NanoHubTool, context: Contex
   val tones = remember { listOf("Elaborate", "Shorten", "Friendly", "Professional", "Rephrase", "Emojify") }
   var selectedTone by remember(tool) { mutableStateOf(tones.first()) }
 
+  val prepared = toolReady(tool, selectedTone) {
+    when (tool) {
+      NanoHubTool.SUMMARIZE -> nano.prepareSummarizer()
+      NanoHubTool.PROOFREAD -> nano.prepareProofreader()
+      NanoHubTool.REWRITE -> nano.prepareRewriter(selectedTone)
+      else -> ""
+    }
+  }
+
   val docLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
       scope.launch {
@@ -565,6 +590,7 @@ private fun NanoTextToolView(nano: NanoGenAi, tool: NanoHubTool, context: Contex
         tones.forEach { tone ->
           FilterChip(
             selected = selectedTone == tone,
+            enabled = !isRunning,
             onClick = { selectedTone = tone },
             label = { Text(tone, maxLines = 1, softWrap = false) },
           )
@@ -615,7 +641,7 @@ private fun NanoTextToolView(nano: NanoGenAi, tool: NanoHubTool, context: Contex
           isRunning = false
         }
       },
-      enabled = inputText.isNotBlank() && !isRunning,
+      enabled = prepared && inputText.isNotBlank() && !isRunning,
       modifier = Modifier.fillMaxWidth(),
     ) {
       if (isRunning) {
@@ -784,11 +810,53 @@ private fun NanoSpeechView(context: Context) {
 }
 
 @Composable
+private fun toolReady(tool: NanoHubTool, variant: String = "", prepare: suspend () -> String): Boolean {
+  var attempt by remember(tool, variant) { mutableIntStateOf(0) }
+  var result by remember(tool, variant, attempt) { mutableStateOf<String?>(null) }
+  LaunchedEffect(tool, variant, attempt) {
+    result = try {
+      prepare()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      e.message ?: "Model initialization failed"
+    }
+  }
+  when (val message = result) {
+    null -> NanoBanner("Initializing model…")
+    "" -> return true
+    else -> {
+      NanoBanner(message)
+      TextButton(onClick = { attempt++ }) { Text("Retry") }
+    }
+  }
+  return false
+}
+
+@Composable
 private fun NanoVisionToolView(nano: NanoGenAi, tool: NanoHubTool, context: Context, cameraMode: Boolean) {
   val scope = rememberCoroutineScope()
   var bitmap by remember(tool) { mutableStateOf<Bitmap?>(null) }
   var resultText by remember(tool) { mutableStateOf("") }
   var isProcessing by remember(tool) { mutableStateOf(false) }
+
+  val vision = remember(tool) { MlKitVisionHelper() }
+  androidx.compose.runtime.DisposableEffect(vision) { onDispose { vision.close() } }
+  val prepared = toolReady(tool) {
+    if (tool == NanoHubTool.DESCRIBE) nano.prepareImageDescriber()
+    else {
+      when (tool) {
+        NanoHubTool.SCAN_TEXT -> vision.prepareText()
+        NanoHubTool.SCAN_BARCODE -> vision.prepareBarcode()
+        NanoHubTool.LABEL_IMAGE -> vision.prepareLabels()
+        NanoHubTool.DETECT_FACE -> vision.prepareFaces()
+        NanoHubTool.POSE -> vision.preparePose()
+        NanoHubTool.FACE_MESH -> vision.prepareMesh()
+        else -> Unit
+      }
+      ""
+    }
+  }
 
   val galleryLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.GetContent()
@@ -830,31 +898,31 @@ private fun NanoVisionToolView(nano: NanoGenAi, tool: NanoHubTool, context: Cont
               when (tool) {
                 NanoHubTool.DESCRIBE -> nano.describeImage(bmp)
                 NanoHubTool.SCAN_TEXT ->
-                  MlKitVisionHelper.recognizeText(bmp).ifBlank { "(no text found)" }
+                  vision.recognizeText(bmp).ifBlank { "(no text found)" }
                 NanoHubTool.SCAN_BARCODE -> {
-                  val codes = MlKitVisionHelper.scanBarcodes(bmp)
+                  val codes = vision.scanBarcodes(bmp)
                   if (codes.isEmpty()) "(no barcodes or QR codes found)"
                   else codes.joinToString("\n")
                 }
                 NanoHubTool.LABEL_IMAGE -> {
-                  val labels = MlKitVisionHelper.labelImage(bmp)
+                  val labels = vision.labelImage(bmp)
                   if (labels.isEmpty()) "(no labels detected)"
                   else labels.joinToString("\n") {
                     "${it.label} (${(it.score * 100).toInt()}%)"
                   }
                 }
                 NanoHubTool.DETECT_FACE -> {
-                  val faces = MlKitVisionHelper.detectFaces(bmp)
+                  val faces = vision.detectFaces(bmp)
                   if (faces.isEmpty()) "(no faces detected)"
                   else faces.joinToString("\n")
                 }
                 NanoHubTool.POSE -> {
-                  val count = MlKitVisionHelper.detectPoseLandmarksCount(bmp)
+                  val count = vision.detectPoseLandmarksCount(bmp)
                   if (count == 0) "(no body pose detected)"
                   else "Detected $count body pose landmarks"
                 }
                 NanoHubTool.FACE_MESH -> {
-                  val meshes = MlKitVisionHelper.detectFaceMeshCount(bmp)
+                  val meshes = vision.detectFaceMeshCount(bmp)
                   if (meshes.isEmpty()) "(no face mesh detected)"
                   else meshes.joinToString("\n")
                 }
@@ -866,7 +934,7 @@ private fun NanoVisionToolView(nano: NanoGenAi, tool: NanoHubTool, context: Cont
             isProcessing = false
           }
         },
-        enabled = bitmap != null && !isProcessing,
+        enabled = prepared && bitmap != null && !isProcessing,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(if (tool == NanoHubTool.DESCRIBE) "Describe" else "Analyse")

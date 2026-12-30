@@ -14,16 +14,15 @@ class MiganSessionTest {
   @Test
   fun consecutiveErasesOnlyChangeMaskedPixels() = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    val session = TfliteImageToImageHelper.MiganSession(context)
+    val session = ImageModel(context, "migan_models/migan_fp16.tflite")
     try {
-      session.prepare()
       val source = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
       source.eraseColor(Color.GRAY)
       for (x in listOf(160, 480)) {
         source.setPixel(x, 240, Color.MAGENTA)
         val mask = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
         Canvas(mask).drawCircle(x.toFloat(), 240f, 40f, Paint().apply { color = Color.WHITE })
-        val result = session.inpaint(source, mask)
+        val result = TfliteImageToImageHelper.inpaint(session, source, mask)
         assertEquals(source.width, result.width)
         assertEquals(source.height, result.height)
         assertNotEquals(Color.MAGENTA, result.getPixel(x, 240))

@@ -1,103 +1,53 @@
 package com.google.ai.edge.gallery.engine
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import org.tensorflow.lite.Interpreter
 
 object TfliteImageToImageHelper {
 
-  private fun loadInterpreter(context: Context, assetPath: String, threads: Int = 4): Interpreter {
-    val bytes = context.assets.open(assetPath).use { it.readBytes() }
-    val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-    buffer.put(bytes)
-    buffer.rewind()
-    return Interpreter(buffer, Interpreter.Options().apply { numThreads = threads })
-  }
-
-  suspend fun processImageToImage(context: Context, assetPath: String, bitmap: Bitmap): Bitmap =
-    withContext(Dispatchers.Default) {
-      val interp = loadInterpreter(context, assetPath)
-      try {
-        val inShape = interp.getInputTensor(0).shape()
-        val inH = if (inShape.size >= 3 && inShape[1] > 0) inShape[1] else bitmap.height
-        val inW = if (inShape.size >= 3 && inShape[2] > 0) inShape[2] else bitmap.width
-        val scaled =
-          if (bitmap.width != inW || bitmap.height != inH) {
-            Bitmap.createScaledBitmap(bitmap, inW, inH, true)
-          } else {
-            bitmap
-          }
-        val pixels = IntArray(inW * inH)
-        scaled.getPixels(pixels, 0, inW, 0, 0, inW, inH)
-        val input = Array(1) { Array(inH) { Array(inW) { FloatArray(3) } } }
-        for (y in 0 until inH) {
-          for (x in 0 until inW) {
-            val p = pixels[y * inW + x]
-            input[0][y][x][0] = ((p shr 16) and 0xFF) / 255f
-            input[0][y][x][1] = ((p shr 8) and 0xFF) / 255f
-            input[0][y][x][2] = (p and 0xFF) / 255f
-          }
+  suspend fun processImageToImage(model: ImageModel, bitmap: Bitmap): Bitmap =
+    model.run { interp ->
+      val input = interp.getInputTensor(0)
+      val output = interp.getOutputTensor(0)
+      val src = input.shape()
+      val dst = output.shape()
+      val planar = src[1] == 3
+      val h = src[if (planar) 2 else 1]
+      val w = src[if (planar) 3 else 2]
+      val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
+      val pixels = IntArray(w * h)
+      scaled.getPixels(pixels, 0, w, 0, 0, w, h)
+      if (scaled !== bitmap) scaled.recycle()
+      // Direct buffers preserve the declared shape for both NAFNet/EDSR and NHWC models.
+      val buffer = ByteBuffer.allocateDirect(input.numBytes()).order(ByteOrder.nativeOrder())
+      val floats = buffer.asFloatBuffer()
+      for (i in pixels.indices) {
+        for (c in 0..2) {
+          val index = if (planar) c * pixels.size + i else i * 3 + c
+          floats.put(index, ((pixels[i] shr (16 - 8 * c)) and 255) / 255f)
         }
-        val outShape = interp.getOutputTensor(0).shape()
-        val outH = outShape[1]
-        val outW = outShape[2]
-        val output = Array(1) { Array(outH) { Array(outW) { FloatArray(3) } } }
-        interp.run(input, output)
-
-        val result = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        val outPixels = IntArray(outW * outH)
-        for (y in 0 until outH) {
-          for (x in 0 until outW) {
-            val r = (output[0][y][x][0].coerceIn(0f, 1f) * 255f).toInt()
-            val g = (output[0][y][x][1].coerceIn(0f, 1f) * 255f).toInt()
-            val b = (output[0][y][x][2].coerceIn(0f, 1f) * 255f).toInt()
-            outPixels[y * outW + x] = Color.rgb(r, g, b)
-          }
-        }
-        result.setPixels(outPixels, 0, outW, 0, 0, outW, outH)
-        result
-      } finally {
-        interp.close()
       }
+      val result = ByteBuffer.allocateDirect(output.numBytes()).order(ByteOrder.nativeOrder())
+      interp.run(buffer, result)
+      result.rewind()
+      val rgb = result.asFloatBuffer()
+      val outPlanar = dst[1] == 3
+      val outH = dst[if (outPlanar) 2 else 1]
+      val outW = dst[if (outPlanar) 3 else 2]
+      val count = outW * outH
+      fun channel(i: Int, c: Int): Int {
+        val index = if (outPlanar) c * count + i else i * 3 + c
+        return (rgb.get(index).coerceIn(0f, 1f) * 255f).toInt()
+      }
+      val colors = IntArray(count) { i -> Color.rgb(channel(i, 0), channel(i, 1), channel(i, 2)) }
+      Bitmap.createBitmap(colors, outW, outH, Bitmap.Config.ARGB_8888)
     }
 
-  class MiganSession(private val context: Context) {
-    private val gate = Mutex()
-    private val model = lazy { loadInterpreter(context, "migan_models/migan_fp16.tflite") }
-    private var closed = false
-
-    suspend fun prepare() =
-      withContext(Dispatchers.Default) {
-        gate.withLock {
-          check(!closed)
-          model.value.allocateTensors()
-        }
-      }
-
-    suspend fun close() =
-      withContext(NonCancellable + Dispatchers.IO) {
-        gate.withLock {
-          if (!closed && model.isInitialized()) model.value.close()
-          closed = true
-        }
-      }
-
-    suspend fun inpaint(bitmap: Bitmap, mask: Bitmap): Bitmap =
-      withContext(Dispatchers.Default) {
-        gate.withLock {
-          check(!closed)
-          runMigan(model.value, bitmap, mask)
-        }
-      }
-  }
+  suspend fun inpaint(model: ImageModel, bitmap: Bitmap, mask: Bitmap): Bitmap =
+    model.run { runMigan(it, bitmap, mask) }
 
   private fun runMigan(interp: Interpreter, bitmap: Bitmap, mask: Bitmap): Bitmap {
     val size = 512

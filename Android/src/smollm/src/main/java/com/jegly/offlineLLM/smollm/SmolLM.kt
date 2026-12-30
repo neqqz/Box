@@ -87,6 +87,7 @@ class SmolLM {
             ""
         }
 
+    @Synchronized
     fun prewarmHistory() {
         verifyHandle()
         prewarmHistory(nativePtr)
@@ -96,6 +97,7 @@ class SmolLM {
      * Generic method to add a message with a specific role.
      * Essential for models like Gemma that use "model" instead of "assistant".
      */
+    @Synchronized
     fun addChatMessage(role: String, message: String) {
         verifyHandle()
         addChatMessage(nativePtr, message, role)
@@ -113,27 +115,41 @@ class SmolLM {
         addChatMessage("assistant", message)
     }
 
+    @Synchronized
     fun getResponseGenerationSpeed(): Float {
         verifyHandle()
         return getResponseGenerationSpeed(nativePtr)
     }
 
+    @Synchronized
     fun getContextLengthUsed(): Int {
         verifyHandle()
         return getContextSizeUsed(nativePtr)
     }
 
     fun getResponseAsFlow(query: String): Flow<String> = flow {
-        verifyHandle()
-        startCompletion(nativePtr, query)
-        var piece = completionLoop(nativePtr)
-        while (piece != "[EOG]") {
-            emit(piece)
-            piece = completionLoop(nativePtr)
+        val handle = synchronized(this@SmolLM) {
+            verifyHandle()
+            startCompletion(nativePtr, query)
+            nativePtr
         }
-        stopCompletion(nativePtr)
+        try {
+            while (true) {
+                val piece = synchronized(this@SmolLM) {
+                    check(nativePtr == handle) { "Model was released" }
+                    completionLoop(handle)
+                }
+                if (piece == "[EOG]") break
+                emit(piece)
+            }
+        } finally {
+            synchronized(this@SmolLM) {
+                if (nativePtr == handle) stopCompletion(handle)
+            }
+        }
     }
 
+    @Synchronized
     fun getResponse(query: String): String {
         verifyHandle()
         startCompletion(nativePtr, query)
@@ -147,11 +163,13 @@ class SmolLM {
         return response
     }
 
+    @Synchronized
     fun benchModel(pp: Int, tg: Int, pl: Int, nr: Int): String {
         verifyHandle()
         return benchModel(nativePtr, pp, tg, pl, nr)
     }
 
+    @Synchronized
     fun close() {
         if (nativePtr != 0L) {
             close(nativePtr)
@@ -159,6 +177,7 @@ class SmolLM {
         }
     }
 
+    @Synchronized
     fun resetConversation() {
         verifyHandle()
         resetConversation(nativePtr)
