@@ -1,4 +1,5 @@
 #include "LLMInference.h"
+#include "PromptCache.h"
 #include <android/log.h>
 #include <cstring>
 #include <iomanip>
@@ -175,6 +176,7 @@ LLMInference::prewarmHistory() {
     if ((int)tokens.size() >= n_ctx) {
         tokens.resize(std::max(1, n_ctx - 1));
     }
+    _historyTokens.clear();
     llama_memory_clear(llama_get_memory(_ctx), false);
     const int n_batch = (int)llama_n_batch(_ctx);
     for (int offset = 0; offset < (int)tokens.size(); offset += n_batch) {
@@ -202,6 +204,7 @@ LLMInference::resetConversation() {
         _formattedMessages = std::vector<char>(llama_n_ctx(_ctx));
         llama_memory_clear(llama_get_memory(_ctx), false);
     }
+    llama_sampler_reset(_sampler);
     _promptTokens.clear();
     _historyTokens.clear();
     _pendingTokens.clear();
@@ -277,16 +280,28 @@ LLMInference::startCompletion(const char *query) {
         }
     }
 
+    if (_promptTokens.empty()) throw std::runtime_error("empty prompt");
+    if (_promptTokens.size() > llama_n_ctx(_ctx)) throw std::runtime_error("context size reached");
+
     _pendingTokens.clear();
+    auto memory = llama_get_memory(_ctx);
+    const int decoded = llama_memory_seq_pos_max(memory, 0) + 1;
+    size_t keep = _storeChats && decoded > 0 && llama_memory_seq_pos_min(memory, 0) == 0
+        ? reusablePrefix(_historyTokens, _promptTokens, decoded) : 0;
+    // Recurrent backends may not support rolling back a partial sequence.
+    if (!keep || (keep < static_cast<size_t>(decoded) && !llama_memory_seq_rm(memory, 0, keep, -1))) {
+        llama_memory_clear(memory, false);
+        keep = 0;
+    }
     _historyTokens = _promptTokens;
     if (_spec != nullptr) {
         common_speculative_begin(_spec, _historyTokens);
     }
 
-    delete _batch;
-    _batch = new llama_batch();
-    _batch->token = _promptTokens.data();
-    _batch->n_tokens = _promptTokens.size();
+    if (!_batch) _batch = new llama_batch();
+    *_batch = llama_batch_get_one(_promptTokens.data() + keep,
+                                  static_cast<int32_t>(_promptTokens.size() - keep));
+    LOGi("Prompt: %zu cached, %d to decode", keep, _batch->n_tokens);
 }
 
 bool
@@ -337,7 +352,11 @@ LLMInference::_emitToken(llama_token token) {
         "<turn|", "<|turn_end|>", "<turn_end|>", "<start_of_turn>", "<end_of_turn>", "###", "System instruction:"
     };
 
-    std::string current_full = _response + _cacheResponseTokens + piece;
+    // A new stop marker can only overlap the end of the prior text.
+    static const size_t overlap = std::max_element(stop_sequences.begin(), stop_sequences.end(),
+        [](const auto& a, const auto& b) { return a.size() < b.size(); })->size() - 1;
+    const size_t start = _response.size() > overlap ? _response.size() - overlap : 0;
+    const std::string current_full = _response.substr(start) + _cacheResponseTokens + piece;
     for (const auto& stop : stop_sequences) {
         if (current_full.find(stop) != std::string::npos) {
             if (_storeChats && !_response.empty()) {
@@ -375,25 +394,20 @@ LLMInference::completionLoop() {
         if (_batch->n_tokens > maxBatch) {
             // Chunk large prompts (e.g., web search or long history) to fit n_batch
             const int32_t totalTokens = _batch->n_tokens;
-            const llama_token *tokens = _batch->token;
             for (int32_t offset = 0; offset < totalTokens; offset += maxBatch) {
-                int32_t chunkLen = std::min<int32_t>(maxBatch, totalTokens - offset);
-                llama_batch chunkBatch = llama_batch_init(chunkLen, 0, 1);
-                for (int32_t i = 0; i < chunkLen; ++i) {
-                    bool needLogits = (offset + i == totalTokens - 1);
-                    common_batch_add(chunkBatch, tokens[offset + i], _nCtxUsed + offset + i, { 0 }, needLogits);
-                }
-                int rc = llama_decode(_ctx, chunkBatch);
-                llama_batch_free(chunkBatch);
-                if (rc < 0) {
+                const int32_t count = std::min(maxBatch, totalTokens - offset);
+                // Sequence zero, positions inferred from the current KV tail.
+                auto chunk = llama_batch_get_one(_batch->token + offset, count);
+                if (llama_decode(_ctx, chunk) != 0) {
+                    _historyTokens.clear();
                     throw std::runtime_error("llama_decode() failed");
                 }
             }
-        } else {
-            if (llama_decode(_ctx, *_batch) < 0) {
-                throw std::runtime_error("llama_decode() failed");
-            }
+        } else if (llama_decode(_ctx, *_batch) != 0) {
+            _historyTokens.clear();
+            throw std::runtime_error("llama_decode() failed");
         }
+        _nCtxUsed += _batch->n_tokens;
 
         llama_token id_tgt = llama_sampler_sample(_sampler, _ctx, -1);
         const llama_vocab *vocab = llama_model_get_vocab(_model);
@@ -406,7 +420,8 @@ LLMInference::completionLoop() {
         }
 
         bool drafted = false;
-        if (_spec != nullptr && _nCtxUsed + _specParams.n_max + 2 < (int)contextSize) {
+        if (!_isFirstToken && _spec != nullptr && !llama_model_is_recurrent(_model) &&
+            !llama_model_is_hybrid(_model) && _nCtxUsed + _specParams.n_max + 2 < (int)contextSize) {
             llama_tokens draft = common_speculative_draft(_spec, _specParams, _historyTokens, id_tgt);
             if (!draft.empty()) {
                 llama_pos pos_base = llama_memory_seq_pos_max(llama_get_memory(_ctx), 0) + 1;
@@ -440,7 +455,12 @@ LLMInference::completionLoop() {
                     }
 
                     llama_pos pos_keep_end = pos_base + 1 + static_cast<llama_pos>(n_accepted);
-                    llama_memory_seq_rm(llama_get_memory(_ctx), 0, pos_keep_end, -1);
+                    if (n_accepted < draft.size() &&
+                        !llama_memory_seq_rm(llama_get_memory(_ctx), 0, pos_keep_end, -1)) {
+                        llama_batch_free(v_batch);
+                        _historyTokens.clear();
+                        throw std::runtime_error("Unable to roll back speculative tokens");
+                    }
                     common_speculative_accept(_spec, n_accepted);
 
                     _pendingTokens.push_back(next_tok);
@@ -499,6 +519,7 @@ LLMInference::~LLMInference() {
 
 std::string
 LLMInference::benchModel(int pp, int tg, int pl, int nr) {
+    _historyTokens.clear(); // Benchmark batches overwrite the conversation KV.
     g_batch     = llama_batch_init(pp, 0, pl);
     auto pp_avg = 0.0;
     auto tg_avg = 0.0;

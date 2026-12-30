@@ -246,7 +246,7 @@ open class LlmChatViewModelBase() : ChatViewModel() {
       while (model.instance == null) {
         delay(100)
       }
-      delay(500)
+      if (model.instance !is com.google.ai.edge.gallery.engine.LlamaCppEngine) delay(500)
 
       // Run inference.
       val audioClips: MutableList<ByteArray> = mutableListOf()
