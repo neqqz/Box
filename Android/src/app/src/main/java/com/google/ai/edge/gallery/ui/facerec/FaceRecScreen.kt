@@ -94,6 +94,22 @@ fun FaceRecScreen(viewModel: FaceRecViewModel = hiltViewModel()) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val uiState by viewModel.uiState.collectAsState()
+  var ready by remember(viewModel) { mutableStateOf(false) }
+  var failure by remember(viewModel) { mutableStateOf<String?>(null) }
+  LaunchedEffect(viewModel) {
+    try {
+      viewModel.prepare(context.applicationContext)
+      ready = true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      failure = e.message ?: "Could not load face recognition"
+    }
+  }
+  if (!ready) {
+    Text(failure ?: "Initializing the face model…", modifier = Modifier.padding(16.dp))
+    return
+  }
   val prefs = remember { context.getSharedPreferences("box_settings", Context.MODE_PRIVATE) }
   var showSettings by remember { mutableStateOf(false) }
   var strictness by remember { mutableFloatStateOf(prefs.getFloat("facerec_strictness", 0.55f)) }

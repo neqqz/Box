@@ -1,0 +1,52 @@
+package com.google.ai.edge.gallery.engine
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class ImageModelTest {
+  @Test
+  fun backgroundRemovalReusesInterpreterUntilRelease() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val model = ImageModel(context, "bgremoval_models/u2net_fp16.tflite")
+    val interpreter = model.run { it }
+    try {
+      for (color in listOf(Color.RED, Color.BLUE)) {
+        val source = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888)
+        source.eraseColor(color)
+        val result = TfliteImageHelper.removeBackground(model, source)
+        assertSame(interpreter, model.run { it })
+        assertEquals(source.width, result.width)
+        assertEquals(source.height, result.height)
+        assertEquals(color, source.getPixel(0, 0))
+      }
+    } finally {
+      model.close()
+    }
+    model.close()
+    assertTrue(
+      runCatching { model.run { it.inputTensorCount } }.exceptionOrNull() is IllegalStateException
+    )
+  }
+
+  @Test
+  fun restoreAndUpscaleRespectPlanarAndInterleavedTensors() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val input = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+    for ((asset, side) in
+      listOf(
+        "restore_models/nafnet_gopro_fp16.tflite" to 256,
+        "upscale_models/edsr.tflite" to 512,
+        "upscale_models/xlsr.tflite" to 512,
+      )) {
+      ImageModel(context, asset).use { model ->
+        val output = TfliteImageToImageHelper.processImageToImage(model, input)
+        assertEquals(side, output.width)
+        assertEquals(side, output.height)
+      }
+    }
+  }
+}

@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -193,8 +194,18 @@ fun ChatView(
     }
   }
 
+  suspend fun sendWhenReady(model: Model, messages: List<ChatMessage>) {
+    val state = modelManagerViewModel.uiState.first {
+      it.selectedModel.name != model.name || it.isModelInitialized(model) ||
+        it.modelInitializationStatus[model.name]?.status == ModelInitializationStatusType.ERROR
+    }
+    if (state.selectedModel.name == model.name && state.isModelInitialized(model)) {
+      onSendMessage(model, messages)
+    }
+  }
+
   LaunchedEffect(sendMessageTrigger) {
-    sendMessageTrigger?.let { trigger -> onSendMessage(trigger.model, trigger.messages) }
+    sendMessageTrigger?.let { sendWhenReady(it.model, it.messages) }
   }
 
   // Handle system's edge swipe.
@@ -273,7 +284,7 @@ fun ChatView(
                 viewModel = viewModel,
                 innerPadding = innerPadding,
                 navigateUp = navigateUp,
-                onSendMessage = { model, messages -> onSendMessage(model, messages) },
+                onSendMessage = { model, messages -> scope.launch { sendWhenReady(model, messages) } },
                 onRunAgainClicked = onRunAgainClicked,
                 onBenchmarkClicked = onBenchmarkClicked,
                 onStreamImageMessage = onStreamImageMessage,

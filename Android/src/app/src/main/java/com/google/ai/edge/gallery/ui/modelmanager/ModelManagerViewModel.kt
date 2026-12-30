@@ -398,29 +398,20 @@ constructor(
     onDone: () -> Unit = {},
   ) {
     viewModelScope.launch(Dispatchers.Default) {
-      // Skip if initialized already.
-      if (
-        !force &&
-          uiState.value.modelInitializationStatus[model.name]?.status ==
-            ModelInitializationStatusType.INITIALIZED
-      ) {
-        Log.d(TAG, "Model '${model.name}' has been initialized. Skipping.")
-        return@launch
-      }
-
-      // Skip if initialization is in progress.
-      if (model.initializing) {
+      // Claim the model before starting work. Navigation and the model picker can
+      // request the same model on different dispatcher threads.
+      synchronized(model) {
+        if (model.initializing) {
+          model.cleanUpAfterInit = false
+          return@launch
+        }
+        if (!force && model.instance != null && uiState.value.isModelInitialized(model)) {
+          return@launch
+        }
         model.cleanUpAfterInit = false
-        Log.d(TAG, "Model '${model.name}' is being initialized. Skipping.")
-        return@launch
+        model.initializing = true
       }
 
-      // Clean up.
-      cleanupModel(context = context, task = task, model = model)
-
-      // Start initialization.
-      Log.d(TAG, "Initializing model '${model.name}'...")
-      model.initializing = true
       updateModelInitializationStatus(
         model = model,
         status = ModelInitializationStatusType.INITIALIZING,
@@ -439,24 +430,39 @@ constructor(
             cleanupModel(context = context, task = task, model = model)
           }
           onDone()
-        } else if (error.isNotEmpty()) {
+        } else {
           Log.d(TAG, "Model '${model.name}' failed to initialize")
           updateModelInitializationStatus(
             model = model,
             status = ModelInitializationStatusType.ERROR,
-            error = error,
+            error = error.ifBlank { "Failed to initialize ${model.name}" },
           )
         }
       }
 
-      // Call the model initialization function.
-      getCustomTaskByTaskId(id = task.id)
-        ?.initializeModelFn(
-          context = context,
-          coroutineScope = viewModelScope,
-          model = model,
-          onDone = onDoneFn,
-        )
+      val handler = getCustomTaskByTaskId(id = task.id)
+      if (handler == null) {
+        onDoneFn("No model handler for ${task.id}")
+        return@launch
+      }
+      try {
+        // Some engines release asynchronously. A late release must never clear
+        // the newly created instance or mark it NOT_INITIALIZED.
+        if (model.instance != null) {
+          val released = kotlinx.coroutines.CompletableDeferred<Unit>()
+          handler.cleanUpModelFn(context, viewModelScope, model) { released.complete(Unit) }
+          released.await()
+          model.instance = null
+        }
+        handler.initializeModelFn(context, viewModelScope, model, onDoneFn)
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        model.initializing = false
+        throw e
+      } catch (e: Exception) {
+        if (!model.initializing) throw e
+        model.instance = null
+        onDoneFn(e.message ?: "Failed to initialize ${model.name}")
+      }
     }
   }
 
@@ -470,6 +476,11 @@ constructor(
     if (instanceToCleanUp != null && instanceToCleanUp !== model.instance) {
       Log.d(TAG, "Stale cleanup request for ${model.name}. Aborting.")
       onDone()
+      return
+    }
+
+    if (model.initializing) {
+      model.cleanUpAfterInit = true
       return
     }
 
@@ -493,16 +504,6 @@ constructor(
           model = model,
           onDone = onDoneFn,
         )
-    } else {
-      // When model is being initialized and we are trying to clean it up at same time, we mark it
-      // to clean up and it will be cleaned up after initialization is done.
-      if (model.initializing) {
-        Log.d(
-          TAG,
-          "Model '${model.name}' is still initializing.. Will clean up after it is done initializing",
-        )
-        model.cleanUpAfterInit = true
-      }
     }
   }
 
@@ -1451,24 +1452,17 @@ constructor(
     status: ModelInitializationStatusType,
     error: String = "",
   ) {
-    val curModelInstance = uiState.value.modelInitializationStatus.toMutableMap()
-    val initializedBackends = curModelInstance[model.name]?.initializedBackends ?: setOf()
     val backend =
       model.getStringConfigValue(key = ConfigKeys.ACCELERATOR, defaultValue = Accelerator.GPU.label)
-    val newInitializedBackends =
-      if (status == ModelInitializationStatusType.INITIALIZED) {
-        initializedBackends + backend
-      } else {
-        initializedBackends
-      }
-    curModelInstance[model.name] =
-      ModelInitializationStatus(
+    _uiState.update { state ->
+      val previous = state.modelInitializationStatus[model.name]?.initializedBackends.orEmpty()
+      val next = ModelInitializationStatus(
         status = status,
         error = error,
-        initializedBackends = newInitializedBackends,
+        initializedBackends = if (status == ModelInitializationStatusType.INITIALIZED) previous + backend else previous,
       )
-    val newUiState = uiState.value.copy(modelInitializationStatus = curModelInstance)
-    _uiState.update { newUiState }
+      state.copy(modelInitializationStatus = state.modelInitializationStatus + (model.name to next))
+    }
   }
 
   private fun isModelDownloaded(model: Model): Boolean {

@@ -415,7 +415,11 @@ class SketchTask @Inject constructor() : CustomTask {
       )
     ),
   )
-  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) = onDone("")
+  override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
+    // The local sketch filter has no external inference runtime.
+    model.instance = Unit
+    onDone("")
+  }
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) = onDone()
   @Composable override fun MainScreen(data: Any) {
     ImageProcessingScreen(

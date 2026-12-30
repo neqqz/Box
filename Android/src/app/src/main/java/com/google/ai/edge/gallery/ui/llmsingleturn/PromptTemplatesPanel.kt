@@ -379,7 +379,8 @@ fun PromptTemplatesPanel(
           } else {
             // Send button
             OutlinedIconButton(
-              enabled = !inProgress && curTextInputContent.isNotEmpty(),
+              enabled = !inProgress && curTextInputContent.isNotEmpty() &&
+                modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZED,
               onClick = {
                 focusManager.clearFocus()
                 onSend(fullPrompt.text)

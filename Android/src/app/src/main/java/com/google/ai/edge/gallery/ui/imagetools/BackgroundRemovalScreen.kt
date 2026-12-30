@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.google.ai.edge.gallery.engine.ImageModel
 import com.google.ai.edge.gallery.engine.TfliteImageHelper
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +72,7 @@ import kotlinx.coroutines.withContext
  * `Ooii0O0.java`, `I1lOollOi1o.java`, `I1lOlO0ioIl0.java`, `IOOlio0Io0.java`, `I0IiOl0.java`.
  */
 @Composable
-fun BackgroundRemovalScreen() {
+fun BackgroundRemovalScreen(model: ImageModel) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -213,7 +214,7 @@ fun BackgroundRemovalScreen() {
               isProcessing = true
               try {
                 resultBitmap = withContext(Dispatchers.Default) {
-                  val cut = TfliteImageHelper.removeBackground(context, src)
+                  val cut = TfliteImageHelper.removeBackground(model, src)
                   if (trimEdges) trimTransparent(cut) else cut
                 }
               } catch (t: Throwable) {

@@ -1,6 +1,5 @@
 package com.google.ai.edge.gallery.ui.imagetools
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,12 +45,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.engine.ClassificationPrediction
+import com.google.ai.edge.gallery.engine.ImageModel
 import com.google.ai.edge.gallery.engine.TfliteImageHelper
 import kotlinx.coroutines.launch
 
 /** Layout reconstructed from APK 3.5.8 (Gallery/Camera row, 300dp outlined preview, centred Identify, "Top results" card). */
 @Composable
-fun IdentifyScreen(asset: String) {
+fun IdentifyScreen(model: ImageModel) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var bitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -110,7 +110,7 @@ fun IdentifyScreen(asset: String) {
         onClick = {
           scope.launch {
             busy = true; reset()
-            try { identify(context, asset, shown, { results = it }, { crowd = it }) }
+            try { identify(model, shown, { results = it }, { crowd = it }) }
             catch (e: Throwable) { error = e.message ?: e::class.simpleName }
             busy = false
           }
@@ -164,17 +164,13 @@ fun IdentifyScreen(asset: String) {
 }
 
 private suspend fun identify(
-  ctx: Context,
-  asset: String,
+  model: ImageModel,
   bmp: Bitmap,
   onResults: (List<ClassificationPrediction>) -> Unit,
   onCrowd: (Float) -> Unit,
 ) {
   when {
-    asset.contains("dmcount") -> onCrowd(TfliteImageHelper.estimateCrowdCount(ctx, bmp))
-    asset.contains("plantnet") ->
-      onResults(TfliteImageHelper.classifyImage(ctx, asset, "plantrecognise_models/plant_labels.txt", bmp))
-    else ->
-      onResults(TfliteImageHelper.classifyImage(ctx, asset, "mobilenet_models/imagenet_labels.txt", bmp))
+    model.asset.contains("dmcount") -> onCrowd(TfliteImageHelper.estimateCrowdCount(model, bmp))
+    else -> onResults(TfliteImageHelper.classifyImage(model, bmp))
   }
 }

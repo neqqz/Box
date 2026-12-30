@@ -43,6 +43,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -524,7 +527,7 @@ private fun CustomTaskScreen(
 
   // Initialize model when model/download state changes.
   val curDownloadStatus = modelManagerUiState.modelDownloadStatus[selectedModel.name]
-  LaunchedEffect(curDownloadStatus, selectedModel.name) {
+  LaunchedEffect(curDownloadStatus?.status, selectedModel.name) {
     if (!navigatingUp) {
       if (curDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED) {
         Log.d(
@@ -613,8 +616,17 @@ private fun CustomTaskScreen(
         targetState = curModelDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED
       ) { targetState ->
         when (targetState) {
-          // Main UI when model is downloaded.
-          true -> content(innerPadding.calculateBottomPadding())
+          // A downloaded model may still be allocating its runtime. Do not mount
+          // camera, recorder or inference controls until initialization succeeds.
+          true -> {
+            if (modelManagerUiState.isModelInitialized(selectedModel) && selectedModel.instance != null) {
+              key(selectedModel.name) { content(innerPadding.calculateBottomPadding()) }
+            } else if (modelInitializationStatus?.status != ModelInitializationStatusType.ERROR) {
+              Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+              }
+            }
+          }
           // Model download
           false ->
             ModelDownloadStatusInfoPanel(

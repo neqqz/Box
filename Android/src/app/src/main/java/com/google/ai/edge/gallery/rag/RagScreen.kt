@@ -266,7 +266,7 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
   }
 }
 
-class RagTask @Inject constructor() : CustomTask {
+class RagTask @Inject constructor(private val embeddings: EmbeddingModel) : CustomTask {
   override val task: Task = Task(
     id = BuiltInTaskId.RAG,
     label = "Document Q&A",
@@ -293,7 +293,13 @@ class RagTask @Inject constructor() : CustomTask {
     model: Model,
     onDone: (String) -> Unit,
   ) {
-    model.instance = "bundled"
+    try {
+      embeddings.prepare()
+      model.instance = embeddings
+    } catch (e: Exception) {
+      onDone(e.message ?: "Could not load the embedding model")
+      return
+    }
     onDone("")
   }
 
@@ -317,5 +323,5 @@ class RagTask @Inject constructor() : CustomTask {
 internal object RagTaskModule {
   @Provides
   @IntoSet
-  fun provideTask(): CustomTask = RagTask()
+  fun provideTask(task: RagTask): CustomTask = task
 }

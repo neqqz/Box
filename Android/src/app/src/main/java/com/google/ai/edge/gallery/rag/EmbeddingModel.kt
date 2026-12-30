@@ -39,6 +39,11 @@ class EmbeddingModel @Inject constructor(
     Interpreter(buffer, options)
   }
 
+  fun prepare() {
+    check(vocab.isNotEmpty()) { "Empty embedding vocabulary" }
+    synchronized(interpreter) { interpreter.allocateTensors() }
+  }
+
   suspend fun embed(text: String): FloatArray = withContext(Dispatchers.Default) {
     val tokenIds = tokenize(text)
     val inputIds = Array(1) { IntArray(MAX_SEQ_LEN) }
@@ -52,17 +57,19 @@ class EmbeddingModel @Inject constructor(
     }
 
     val output = Array(1) { FloatArray(EMBEDDING_DIM) }
-    val inputCount = interpreter.inputTensorCount
-    if (inputCount >= 3) {
-      val inputs = arrayOf<Any>(inputIds, attentionMask, tokenTypeIds)
-      val outputs = mapOf(0 to output)
-      interpreter.runForMultipleInputsOutputs(inputs, outputs)
-    } else if (inputCount == 2) {
-      val inputs = arrayOf<Any>(inputIds, attentionMask)
-      val outputs = mapOf(0 to output)
-      interpreter.runForMultipleInputsOutputs(inputs, outputs)
-    } else {
-      interpreter.run(inputIds, output)
+    synchronized(interpreter) {
+      val inputCount = interpreter.inputTensorCount
+      if (inputCount >= 3) {
+        val inputs = arrayOf<Any>(inputIds, attentionMask, tokenTypeIds)
+        val outputs = mapOf(0 to output)
+        interpreter.runForMultipleInputsOutputs(inputs, outputs)
+      } else if (inputCount == 2) {
+        val inputs = arrayOf<Any>(inputIds, attentionMask)
+        val outputs = mapOf(0 to output)
+        interpreter.runForMultipleInputsOutputs(inputs, outputs)
+      } else {
+        interpreter.run(inputIds, output)
+      }
     }
 
     l2Normalize(output[0])
