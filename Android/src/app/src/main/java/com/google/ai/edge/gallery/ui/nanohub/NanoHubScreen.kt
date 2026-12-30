@@ -83,6 +83,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import com.google.ai.edge.gallery.rag.DocumentParser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.awaitCancellation
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -204,8 +208,14 @@ fun NanoHubScreen() {
   var chatStarted by remember { mutableStateOf(false) }
   val nanoUnavailable = nanoStatus.startsWith("Unavailable")
 
-  LaunchedEffect(Unit) {
-    nanoStatus = MlKitVisionHelper.checkGeminiNanoStatus()
+  val nano = remember { NanoGenAi(context.applicationContext) }
+  LaunchedEffect(nano) {
+    try {
+      nanoStatus = nano.warmup()
+      awaitCancellation()
+    } finally {
+      nano.close()
+    }
   }
 
   BackHandler(enabled = activeTool != null) {
@@ -213,99 +223,102 @@ fun NanoHubScreen() {
     chatStarted = false
   }
 
-  Column(modifier = Modifier.fillMaxSize()) {
-    val currentTool = activeTool
-    if (currentTool == null) {
-      NanoHubHome(
-        onShowInfo = { showInfoDialog = true },
-        onSelectTool = { activeTool = it },
-      )
-    } else {
-      val isVision = !currentTool.requiresNano
-      Surface(
-        tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(4.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          TextButton(onClick = { activeTool = null; chatStarted = false }) {
-            Text("← Back")
-          }
-          Text(
-            text = currentTool.title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).padding(start = 4.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          if (isVision) {
-            FilterChip(
-              selected = !cameraMode,
-              onClick = { cameraMode = false },
-              label = {
-                Text(
-                  "Image",
-                  style = MaterialTheme.typography.labelSmall,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-              },
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            FilterChip(
-              selected = cameraMode,
-              onClick = { cameraMode = true },
-              label = {
-                Text(
-                  "Camera",
-                  style = MaterialTheme.typography.labelSmall,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-              },
-            )
-          } else if (currentTool == NanoHubTool.CHAT) {
-            TextButton(onClick = { chatResetKey++; chatStarted = true }) { Text("New Chat") }
-          }
-        }
-      }
-
-      if (currentTool.requiresNano && nanoUnavailable) {
-        NanoBanner(
-          when (currentTool) {
-            NanoHubTool.PROMPT ->
-              "Not available. Requires a Pixel 9+/10/11 or recent Samsung, Xiaomi, OnePlus, OPPO or vivo flagship with AICore and a locked bootloader."
-            NanoHubTool.SPEECH -> "Not available on this device. Advanced mode requires Pixel 10 with AICore."
-            else ->
-              "Not available on this device. Requires a Pixel 9+/10/11 or recent Samsung, Xiaomi, OnePlus, OPPO or vivo flagship with AICore and a locked bootloader."
-          }
+  Crossfade(targetState = activeTool, animationSpec = tween(220), label = "Nano tool") { currentTool ->
+    Column(modifier = Modifier.fillMaxSize()) {
+      if (currentTool == null) {
+        NanoHubHome(
+          onShowInfo = { showInfoDialog = true },
+          onSelectTool = { activeTool = it },
         )
-      }
-      when (currentTool) {
-        NanoHubTool.SUMMARIZE,
-        NanoHubTool.PROOFREAD,
-        NanoHubTool.REWRITE,
-        NanoHubTool.PROMPT -> NanoTextToolView(tool = currentTool, context = context)
-        NanoHubTool.CHAT ->
-          if (!chatStarted) {
-            NanoChatEmpty(onStart = { chatStarted = true })
-          } else {
-            key(chatResetKey) { NanoChatView() }
+      } else {
+        val isVision = !currentTool.requiresNano
+        Surface(
+          tonalElevation = 2.dp,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            TextButton(onClick = { activeTool = null; chatStarted = false }) {
+              Text("← Back")
+            }
+            Text(
+              text = currentTool.title,
+              style = MaterialTheme.typography.titleMedium,
+              modifier = Modifier.weight(1f).padding(start = 4.dp),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            if (isVision) {
+              FilterChip(
+                selected = !cameraMode,
+                onClick = { cameraMode = false },
+                label = {
+                  Text(
+                    "Image",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                  )
+                },
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              FilterChip(
+                selected = cameraMode,
+                onClick = { cameraMode = true },
+                label = {
+                  Text(
+                    "Camera",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                  )
+                },
+              )
+            } else if (currentTool == NanoHubTool.CHAT) {
+              TextButton(onClick = { chatResetKey++; chatStarted = true }) { Text("New Chat") }
+            }
           }
-        NanoHubTool.SPEECH -> if (!nanoUnavailable) NanoSpeechView(context = context)
-        NanoHubTool.DESCRIBE -> {
-          TabRow(selectedTabIndex = if (cameraMode) 1 else 0) {
-            Tab(selected = !cameraMode, onClick = { cameraMode = false }, text = { Text("Gallery") })
-            Tab(selected = cameraMode, onClick = { cameraMode = true }, text = { Text("Live Camera") })
-          }
-          NanoVisionToolView(tool = currentTool, context = context, cameraMode = cameraMode)
         }
-        NanoHubTool.SCAN_TEXT,
-        NanoHubTool.SCAN_BARCODE,
-        NanoHubTool.LABEL_IMAGE,
-        NanoHubTool.DETECT_FACE,
-        NanoHubTool.POSE,
-        NanoHubTool.FACE_MESH -> NanoVisionToolView(tool = currentTool, context = context, cameraMode = cameraMode)
+
+        if (currentTool.requiresNano && nanoUnavailable) {
+          NanoBanner(
+            when (currentTool) {
+              NanoHubTool.PROMPT ->
+                "Not available. Requires a Pixel 9+/10/11 or recent Samsung, Xiaomi, OnePlus, OPPO or vivo flagship with AICore and a locked bootloader."
+              NanoHubTool.SPEECH -> "Not available on this device. Advanced mode requires Pixel 10 with AICore."
+              else ->
+                "Not available on this device. Requires a Pixel 9+/10/11 or recent Samsung, Xiaomi, OnePlus, OPPO or vivo flagship with AICore and a locked bootloader."
+            }
+          )
+        }
+        when (currentTool) {
+          NanoHubTool.SUMMARIZE,
+          NanoHubTool.PROOFREAD,
+          NanoHubTool.REWRITE,
+          NanoHubTool.PROMPT -> NanoTextToolView(nano, tool = currentTool, context = context)
+          NanoHubTool.CHAT ->
+            Crossfade(chatStarted, label = "Nano chat") { started ->
+              if (!started) {
+                NanoChatEmpty(onStart = { chatStarted = true })
+              } else {
+                key(chatResetKey) { NanoChatView(nano) }
+              }
+            }
+          NanoHubTool.SPEECH -> if (!nanoUnavailable) NanoSpeechView(context = context)
+          NanoHubTool.DESCRIBE -> {
+            TabRow(selectedTabIndex = if (cameraMode) 1 else 0) {
+              Tab(selected = !cameraMode, onClick = { cameraMode = false }, text = { Text("Gallery") })
+              Tab(selected = cameraMode, onClick = { cameraMode = true }, text = { Text("Live Camera") })
+            }
+            NanoVisionToolView(nano, tool = currentTool, context = context, cameraMode = cameraMode)
+          }
+          NanoHubTool.SCAN_TEXT,
+          NanoHubTool.SCAN_BARCODE,
+          NanoHubTool.LABEL_IMAGE,
+          NanoHubTool.DETECT_FACE,
+          NanoHubTool.POSE,
+          NanoHubTool.FACE_MESH -> NanoVisionToolView(nano, tool = currentTool, context = context, cameraMode = cameraMode)
+        }
       }
     }
   }
@@ -313,16 +326,18 @@ fun NanoHubScreen() {
   if (showInfoDialog) {
     AlertDialog(
       onDismissRequest = { showInfoDialog = false },
-      title = { Text("About Gemini Nano & ML Kit") },
+      title = { Text("Device requirements") },
       text = {
-        Text(
-          "GenAI features (Summarize, Proofread, Rewrite, Describe Image, Custom Prompt, Nano Chat) " +
-            "run Gemini Nano on-device via AICore.\n\n" +
-            "Requires a supported flagship device with AICore (Pixel 9+/10/11 or recent Samsung/Xiaomi/OnePlus/OPPO/vivo).\n\n" +
-            "ML Kit Vision tools (Scan Text, Scan Barcode, Label Image, Detect Faces, Pose, Face Mesh) " +
-            "work offline on all devices.\n\nStatus: $nanoStatus" +
-            (com.google.ai.edge.gallery.engine.NanoVersion.label()?.let { "\nDevice: $it" } ?: "")
-        )
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Text("These features run Gemini Nano entirely on your device via AICore — nothing leaves your phone.")
+          Text("Requires a Pixel 9+/10/11, or a recent Samsung, Xiaomi, OnePlus, OPPO or vivo flagship with AICore — and a locked bootloader.")
+          Text("First use: AICore downloads the Gemini Nano model in the background (~1–2 GB), once. Requires Wi-Fi and charging — it won't download on mobile data.")
+          Text("Model capabilities:\n• Pixel 11 (Nano v4) / Pixel 10 (Nano v3) — up to ~8,000 tokens of input context\n• Pixel 9 (Nano v2) — up to ~4,000 tokens of input context")
+          Text("Each response is up to 4,096 tokens. The large input context enables multi-turn chat and long document summarisation.")
+          Text("ML Kit Vision tools work offline on all devices.")
+          Text("Status: $nanoStatus")
+          com.google.ai.edge.gallery.engine.NanoVersion.label()?.let { Text("Device: $it") }
+        }
       },
       confirmButton = {
         TextButton(onClick = { showInfoDialog = false }) {
@@ -492,7 +507,7 @@ private fun NanoChatEmpty(onStart: () -> Unit) {
 }
 
 @Composable
-private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
+private fun NanoTextToolView(nano: NanoGenAi, tool: NanoHubTool, context: Context) {
   val scope = rememberCoroutineScope()
   var inputText by remember(tool) { mutableStateOf("") }
   var outputText by remember(tool) { mutableStateOf("") }
@@ -581,7 +596,9 @@ private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
       maxLines = 10,
     )
 
-    if (outputText.isNotEmpty()) NanoResultCard(text = outputText, context = context)
+    AnimatedVisibility(visible = outputText.isNotEmpty()) {
+      NanoResultCard(text = outputText, context = context)
+    }
 
     Button(
       onClick = {
@@ -590,10 +607,10 @@ private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
         scope.launch {
           isRunning = true
           outputText = when (tool) {
-            NanoHubTool.SUMMARIZE -> NanoGenAi.summarize(context, trimmed)
-            NanoHubTool.PROOFREAD -> NanoGenAi.proofread(context, trimmed)
-            NanoHubTool.REWRITE -> NanoGenAi.rewrite(context, trimmed, selectedTone)
-            else -> MlKitVisionHelper.runGeminiNanoPrompt(trimmed, pickedImage)
+            NanoHubTool.SUMMARIZE -> nano.summarize(trimmed)
+            NanoHubTool.PROOFREAD -> nano.proofread(trimmed)
+            NanoHubTool.REWRITE -> nano.rewrite(trimmed, selectedTone)
+            else -> nano.generate(trimmed, pickedImage)
           }
           isRunning = false
         }
@@ -617,7 +634,7 @@ private fun NanoTextToolView(tool: NanoHubTool, context: Context) {
 }
 
 @Composable
-private fun NanoChatView() {
+private fun NanoChatView(nano: NanoGenAi) {
   val scope = rememberCoroutineScope()
   val messages = remember { mutableStateListOf<NanoChatMessage>() }
   var input by remember { mutableStateOf("") }
@@ -647,7 +664,7 @@ private fun NanoChatView() {
             contentAlignment = Alignment.Center,
           ) {
             Text(
-              "Start a multi-turn conversation with Gemini Nano",
+              "Start a conversation",
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -683,7 +700,7 @@ private fun NanoChatView() {
       OutlinedTextField(
         value = input,
         onValueChange = { input = it },
-        placeholder = { Text("Message Gemini Nano...") },
+        placeholder = { Text("Message") },
         modifier = Modifier.weight(1f),
         maxLines = 4,
       )
@@ -702,7 +719,7 @@ private fun NanoChatView() {
           }
           scope.launch {
             isSending = true
-            val reply = MlKitVisionHelper.runGeminiNanoPrompt(conversationPrompt)
+            val reply = nano.generate(conversationPrompt)
             messages.add(NanoChatMessage(isUser = false, text = reply))
             isSending = false
           }
@@ -767,7 +784,7 @@ private fun NanoSpeechView(context: Context) {
 }
 
 @Composable
-private fun NanoVisionToolView(tool: NanoHubTool, context: Context, cameraMode: Boolean) {
+private fun NanoVisionToolView(nano: NanoGenAi, tool: NanoHubTool, context: Context, cameraMode: Boolean) {
   val scope = rememberCoroutineScope()
   var bitmap by remember(tool) { mutableStateOf<Bitmap?>(null) }
   var resultText by remember(tool) { mutableStateOf("") }
@@ -811,7 +828,7 @@ private fun NanoVisionToolView(tool: NanoHubTool, context: Context, cameraMode: 
             isProcessing = true
             resultText = try {
               when (tool) {
-                NanoHubTool.DESCRIBE -> NanoGenAi.describeImage(context, bmp)
+                NanoHubTool.DESCRIBE -> nano.describeImage(bmp)
                 NanoHubTool.SCAN_TEXT ->
                   MlKitVisionHelper.recognizeText(bmp).ifBlank { "(no text found)" }
                 NanoHubTool.SCAN_BARCODE -> {

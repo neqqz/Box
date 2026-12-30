@@ -720,7 +720,7 @@ private fun CustomThemeSection(context: Context) {
         modifier = Modifier.padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Text("Flavor", style = MaterialTheme.typography.labelMedium)
+        Text("Flavor — ${currentFlavor.displayName}", style = MaterialTheme.typography.labelMedium)
         FlowRow(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -733,7 +733,7 @@ private fun CustomThemeSection(context: Context) {
             )
           }
         }
-        Text("Accent", style = MaterialTheme.typography.labelMedium)
+        Text("Accent — ${currentCatAccent.displayName}", style = MaterialTheme.typography.labelMedium)
         FlowRow(
           horizontalArrangement = Arrangement.spacedBy(4.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -751,7 +751,7 @@ private fun CustomThemeSection(context: Context) {
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("Match accent everywhere", style = MaterialTheme.typography.bodySmall)
+          AccentSettingLabel(Modifier.weight(1f))
           androidx.compose.material3.Switch(
             checked = currentMono,
             onCheckedChange = { ThemeSettings.setMonochromeAccents(context, it) },
@@ -766,7 +766,7 @@ private fun CustomThemeSection(context: Context) {
         modifier = Modifier.padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Text("Accent", style = MaterialTheme.typography.labelMedium)
+        Text("Accent — ${currentDracAccent.displayName}", style = MaterialTheme.typography.labelMedium)
         FlowRow(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -784,7 +784,7 @@ private fun CustomThemeSection(context: Context) {
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("Match accent everywhere", style = MaterialTheme.typography.bodySmall)
+          AccentSettingLabel(Modifier.weight(1f))
           androidx.compose.material3.Switch(
             checked = currentMono,
             onCheckedChange = { ThemeSettings.setMonochromeAccents(context, it) },
@@ -824,6 +824,18 @@ private fun CustomThemeSection(context: Context) {
         )
       }
     }
+  }
+}
+
+@Composable
+private fun AccentSettingLabel(modifier: Modifier) {
+  Column(modifier.padding(end = 8.dp)) {
+    Text("Match accent everywhere", style = MaterialTheme.typography.bodySmall)
+    Text(
+      "Use your chosen accent for all UI roles. Off = hue-adjacent companion colors for secondary/tertiary slots.",
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
   }
 }
 
@@ -1246,6 +1258,7 @@ private fun DownloadsUpdatesSection(context: Context) {
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BoxAssistSettingsSection(context: Context) {
   val prefs = remember { context.getSharedPreferences(ThemeSettings.PREFS_NAME, Context.MODE_PRIVATE) }
@@ -1275,7 +1288,7 @@ private fun BoxAssistSettingsSection(context: Context) {
 
   Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
     Text(
-      "Spoken camera assistance for blind and low-vision users. Applied next time you open Box Assist.",
+      "Spoken camera assistance for blind and low-vision users. Applied next time you open Box Assist. Speech uses your device's Text-to-speech voice.",
       style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -1318,7 +1331,7 @@ private fun BoxAssistSettingsSection(context: Context) {
       Column(modifier = Modifier.weight(1f)) {
         Text("Announce hazards only", style = MaterialTheme.typography.bodySmall)
         Text(
-          "Live mode calls out only people, vehicles and obstacles.",
+          "Live mode calls out only people, vehicles and obstacles — not every object.",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1353,18 +1366,28 @@ private fun BoxAssistSettingsSection(context: Context) {
       )
     }
     Column {
+      Text("Live callout amount", style = MaterialTheme.typography.bodySmall)
       Text(
-        "Live callout threshold: ${(threshold * 100).roundToInt()}%",
-        style = MaterialTheme.typography.bodySmall,
+        "How readily Live mode calls things out. More = catches more but with more mistakes. Fewer = only confident detections.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      Slider(
-        value = threshold,
-        onValueChange = {
-          threshold = it
-          prefs.edit().putFloat("boxassist_score_threshold", it).apply()
-        },
-        valueRange = 0.15f..0.7f,
-      )
+      val presets = listOf("More" to 0.2f, "Balanced" to 0.3f, "Fewer, surer" to 0.45f)
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        presets.forEach { (label, value) ->
+          FilterChip(
+            selected = threshold == value,
+            onClick = {
+              threshold = value
+              prefs.edit().putFloat("boxassist_score_threshold", value).apply()
+            },
+            label = { Text(label) },
+          )
+        }
+      }
+      if (presets.none { it.second == threshold }) {
+        Text("Custom (${(threshold * 100).roundToInt()}%)", style = MaterialTheme.typography.labelSmall)
+      }
     }
   }
 }

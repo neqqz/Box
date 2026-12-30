@@ -305,7 +305,7 @@ fun ConfigDialog(
           if (showSavePromptDialog) {
             AlertDialog(
               onDismissRequest = { showSavePromptDialog = false },
-              title = { Text("Save System Prompt") },
+              title = { Text("Save prompt") },
               text = {
                 OutlinedTextField(
                   value = newPromptTitle,
@@ -384,7 +384,7 @@ fun ConfigDialog(
               },
               contentPadding = SMALL_BUTTON_CONTENT_PADDING,
             ) {
-              Text("Save Prompt")
+              Text("Save prompt")
             }
           }
         }

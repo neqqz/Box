@@ -53,6 +53,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -287,6 +290,21 @@ private fun MiganInpaintScreen() {
   var brushSize by remember { mutableFloatStateOf(40f) }
   var isProcessing by remember { mutableStateOf(false) }
   var statusText by remember { mutableStateOf("") }
+  val session = remember { TfliteImageToImageHelper.MiganSession(context.applicationContext) }
+  LaunchedEffect(session) {
+    try {
+      try {
+        session.prepare()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        statusText = "Error: ${e.message}"
+      }
+      awaitCancellation()
+    } finally {
+      session.close()
+    }
+  }
   val strokes = remember { mutableStateListOf<Pair<List<Offset>, Float>>() }
   var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
   var canvasWidthPx by remember { mutableIntStateOf(1) }
@@ -490,7 +508,7 @@ private fun MiganInpaintScreen() {
                     }
                   }
                 }
-                val out = TfliteImageToImageHelper.inpaintMigan(context, bmp, mask)
+                val out = session.inpaint(bmp, mask)
                 outputBitmap = out
                 statusText = "Erased selected region (${out.width}×${out.height})."
               } catch (e: Exception) {
