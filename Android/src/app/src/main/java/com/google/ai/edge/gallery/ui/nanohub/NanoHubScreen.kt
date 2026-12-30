@@ -313,16 +313,18 @@ fun NanoHubScreen() {
   if (showInfoDialog) {
     AlertDialog(
       onDismissRequest = { showInfoDialog = false },
-      title = { Text("About Gemini Nano & ML Kit") },
+      title = { Text("Device requirements") },
       text = {
-        Text(
-          "GenAI features (Summarize, Proofread, Rewrite, Describe Image, Custom Prompt, Nano Chat) " +
-            "run Gemini Nano on-device via AICore.\n\n" +
-            "Requires a supported flagship device with AICore (Pixel 9+/10/11 or recent Samsung/Xiaomi/OnePlus/OPPO/vivo).\n\n" +
-            "ML Kit Vision tools (Scan Text, Scan Barcode, Label Image, Detect Faces, Pose, Face Mesh) " +
-            "work offline on all devices.\n\nStatus: $nanoStatus" +
-            (com.google.ai.edge.gallery.engine.NanoVersion.label()?.let { "\nDevice: $it" } ?: "")
-        )
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Text("These features run Gemini Nano entirely on your device via AICore — nothing leaves your phone.")
+          Text("Requires a Pixel 9+/10/11, or a recent Samsung, Xiaomi, OnePlus, OPPO or vivo flagship with AICore — and a locked bootloader.")
+          Text("First use: AICore downloads the Gemini Nano model in the background (~1–2 GB), once. Requires Wi-Fi and charging — it won't download on mobile data.")
+          Text("Model capabilities:\n• Pixel 11 (Nano v4) / Pixel 10 (Nano v3) — up to ~8,000 tokens of input context\n• Pixel 9 (Nano v2) — up to ~4,000 tokens of input context")
+          Text("Each response is up to 4,096 tokens. The large input context enables multi-turn chat and long document summarisation.")
+          Text("ML Kit Vision tools work offline on all devices.")
+          Text("Status: $nanoStatus")
+          com.google.ai.edge.gallery.engine.NanoVersion.label()?.let { Text("Device: $it") }
+        }
       },
       confirmButton = {
         TextButton(onClick = { showInfoDialog = false }) {
@@ -647,7 +649,7 @@ private fun NanoChatView() {
             contentAlignment = Alignment.Center,
           ) {
             Text(
-              "Start a multi-turn conversation with Gemini Nano",
+              "Start a conversation",
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -683,7 +685,7 @@ private fun NanoChatView() {
       OutlinedTextField(
         value = input,
         onValueChange = { input = it },
-        placeholder = { Text("Message Gemini Nano...") },
+        placeholder = { Text("Message") },
         modifier = Modifier.weight(1f),
         maxLines = 4,
       )

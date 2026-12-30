@@ -18,7 +18,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -117,6 +117,9 @@ class RagViewModel @Inject constructor(
 fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
   val docs by viewModel.documents.collectAsState()
   val uiState by viewModel.uiState.collectAsState()
+  val dateFormat = remember(java.util.Locale.getDefault()) {
+    java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
+  }
   var query by remember { mutableStateOf("") }
 
   val pickerLauncher = rememberLauncherForActivityResult(
@@ -134,13 +137,13 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text("All Documents (${docs.size})", style = MaterialTheme.typography.titleMedium)
-      Button(
-        onClick = { pickerLauncher.launch(arrayOf("application/pdf", "text/*")) },
-        enabled = !uiState.isIndexing,
-      ) {
-        Icon(Icons.Rounded.Add, contentDescription = null)
-        Text(" Add PDF / Text")
+      Text("All Documents", style = MaterialTheme.typography.titleMedium)
+      if (!uiState.isIndexing) {
+        FloatingActionButton(
+          onClick = { pickerLauncher.launch(arrayOf("application/pdf", "text/*")) },
+        ) {
+          Icon(Icons.Rounded.Add, contentDescription = "Add PDF")
+        }
       }
     }
 
@@ -164,10 +167,10 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
         value = query,
         onValueChange = { query = it },
         modifier = Modifier.weight(1f),
-        label = { Text("Ask or search documents") },
+        placeholder = { Text("Ask a question…") },
         singleLine = true,
       )
-      IconButton(onClick = { viewModel.search(query) }, enabled = !uiState.isSearching) {
+      IconButton(onClick = { viewModel.search(query) }, enabled = !uiState.isSearching && query.isNotBlank() && docs.isNotEmpty()) {
         Icon(Icons.Rounded.Search, contentDescription = "Search")
       }
     }
@@ -247,7 +250,11 @@ fun RagScreen(viewModel: RagViewModel = hiltViewModel()) {
           ) {
             Column(modifier = Modifier.weight(1f)) {
               Text(doc.title, fontWeight = FontWeight.SemiBold)
-              Text("${doc.chunkCount} chunks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(
+                "${dateFormat.format(java.util.Date(doc.createdAt))} · ${doc.chunkCount} chunks",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
             }
             IconButton(onClick = { pendingDelete = doc.id to doc.title }) {
               Icon(Icons.Rounded.Delete, contentDescription = "Delete")

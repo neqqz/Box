@@ -113,7 +113,7 @@ fun SupertonicScreen(model: Model) {
       modifier = Modifier.fillMaxWidth().height(160.dp),
       enabled = !isSpeaking,
       label = { Text("Text to speak") },
-      placeholder = { Text("Enter text to synthesize with Supertonic…") },
+      placeholder = { Text("Type something to synthesize…") },
     )
 
     Card(modifier = Modifier.fillMaxWidth()) {
