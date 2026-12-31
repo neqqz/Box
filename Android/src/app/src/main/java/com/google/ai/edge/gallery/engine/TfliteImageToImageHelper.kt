@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import org.tensorflow.lite.Interpreter
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 object TfliteImageToImageHelper {
 
-  suspend fun processImageToImage(model: ImageModel, bitmap: Bitmap): Bitmap =
-    model.run { interp ->
+  suspend fun processImageToImage(model: ImageModel, bitmap: Bitmap): Bitmap {
+    val context = currentCoroutineContext()
+    return model.run { interp ->
       val input = interp.getInputTensor(0)
       val output = interp.getOutputTensor(0)
       val src = input.shape()
@@ -17,34 +19,73 @@ object TfliteImageToImageHelper {
       val planar = src[1] == 3
       val h = src[if (planar) 2 else 1]
       val w = src[if (planar) 3 else 2]
-      val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
-      val pixels = IntArray(w * h)
-      scaled.getPixels(pixels, 0, w, 0, 0, w, h)
-      if (scaled !== bitmap) scaled.recycle()
-      // Direct buffers preserve the declared shape for both NAFNet/EDSR and NHWC models.
-      val buffer = ByteBuffer.allocateDirect(input.numBytes()).order(ByteOrder.nativeOrder())
-      val floats = buffer.asFloatBuffer()
-      for (i in pixels.indices) {
-        for (c in 0..2) {
-          val index = if (planar) c * pixels.size + i else i * 3 + c
-          floats.put(index, ((pixels[i] shr (16 - 8 * c)) and 255) / 255f)
-        }
-      }
-      val result = ByteBuffer.allocateDirect(output.numBytes()).order(ByteOrder.nativeOrder())
-      interp.run(buffer, result)
-      result.rewind()
-      val rgb = result.asFloatBuffer()
       val outPlanar = dst[1] == 3
       val outH = dst[if (outPlanar) 2 else 1]
       val outW = dst[if (outPlanar) 3 else 2]
-      val count = outW * outH
+      require(w == h && outW == outH && ((w == 128 && outW == 512) || (w == 256 && outW == 256)))
+      val factor = outW / w
+      val limit = if (factor == 4) 1024 else 2048
+      val ratio = minOf(1f, limit.toFloat() / maxOf(bitmap.width, bitmap.height))
+      val width = (bitmap.width * ratio).toInt().coerceAtLeast(1)
+      val height = (bitmap.height * ratio).toInt().coerceAtLeast(1)
+      val source = Bitmap.createScaledBitmap(bitmap, width, height, true)
+      val small = factor == 4 && width <= w && height <= h
+      val work = if (small) Bitmap.createScaledBitmap(source, w, h, true) else source
+      val result = Bitmap.createBitmap(width * factor, height * factor, Bitmap.Config.ARGB_8888)
+      val pixels = IntArray(w * h)
+      val colors = IntArray(outW * outH)
+      val buffer = ByteBuffer.allocateDirect(input.numBytes()).order(ByteOrder.nativeOrder())
+      val floats = buffer.asFloatBuffer()
+      val prediction = ByteBuffer.allocateDirect(output.numBytes()).order(ByteOrder.nativeOrder())
+      val rgb = prediction.asFloatBuffer()
       fun channel(i: Int, c: Int): Int {
-        val index = if (outPlanar) c * count + i else i * 3 + c
-        return (rgb.get(index).coerceIn(0f, 1f) * 255f).toInt()
+        val index = if (outPlanar) c * colors.size + i else i * 3 + c
+        return (rgb.get(index).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
       }
-      val colors = IntArray(count) { i -> Color.rgb(channel(i, 0), channel(i, 1), channel(i, 2)) }
-      Bitmap.createBitmap(colors, outW, outH, Bitmap.Config.ARGB_8888)
+
+      val margin = w / 16
+      val columns = tileStarts(work.width, w)
+      for (y in tileStarts(work.height, h)) {
+        for (x in columns) {
+          context.ensureActive()
+          // Zero padding for narrow images. Only write the valid region back.
+          val readW = minOf(w, work.width)
+          val readH = minOf(h, work.height)
+          work.getPixels(pixels, 0, w, x, y, readW, readH)
+          for (i in pixels.indices) {
+            for (c in 0..2) {
+              val index = if (planar) c * pixels.size + i else i * 3 + c
+              floats.put(index, ((pixels[i] shr (16 - 8 * c)) and 255) / 255f)
+            }
+          }
+          buffer.rewind()
+          prediction.rewind()
+          interp.run(buffer, prediction)
+          for (i in colors.indices) {
+            colors[i] = Color.rgb(channel(i, 0), channel(i, 1), channel(i, 2))
+          }
+          if (small) {
+            val tile = Bitmap.createBitmap(colors, outW, outH, Bitmap.Config.ARGB_8888)
+            return@run Bitmap.createScaledBitmap(tile, result.width, result.height, true)
+          }
+          val left = if (x == 0) 0 else margin
+          val top = if (y == 0) 0 else margin
+          val right = if (x + w >= width) readW else w - margin
+          val bottom = if (y + h >= height) readH else h - margin
+          result.setPixels(
+            colors,
+            (top * outW + left) * factor,
+            outW,
+            (x + left) * factor,
+            (y + top) * factor,
+            (right - left) * factor,
+            (bottom - top) * factor,
+          )
+        }
+      }
+      result
     }
+  }
 
   suspend fun inpaint(model: ImageModel, bitmap: Bitmap, mask: Bitmap): Bitmap =
     model.run { runMigan(it, bitmap, mask) }

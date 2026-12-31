@@ -22,10 +22,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,7 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Hd
@@ -65,7 +68,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,9 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -100,6 +100,22 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+internal suspend fun decodeToolImage(context: Context, uri: android.net.Uri, erase: Boolean = false): Bitmap =
+  withContext(Dispatchers.IO) {
+    val source = ImageDecoder.createSource(context.contentResolver, uri)
+    val decoded = ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+      decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+      decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
+    }
+    if (erase) eraseCanvas(decoded) else decoded
+  }
+
+internal fun eraseCanvas(source: Bitmap): Bitmap {
+  val side = minOf(source.width, source.height)
+  val square = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+  return Bitmap.createScaledBitmap(square, 512, 512, true)
+}
+
 internal fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: String = "box", folder: String = "Box"): Boolean {
   return try {
     val fileName = "${prefix}_${System.currentTimeMillis()}.png"
@@ -111,13 +127,18 @@ internal fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: Strin
     }
     val resolver = context.contentResolver
     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-    resolver.openOutputStream(uri)?.use { out ->
-      bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+    try {
+      check(resolver.openOutputStream(uri)?.use { out ->
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+      } == true)
+      values.clear()
+      values.put(MediaStore.Images.Media.IS_PENDING, 0)
+      check(resolver.update(uri, values, null, null) > 0)
+      true
+    } catch (e: Exception) {
+      resolver.delete(uri, null, null)
+      throw e
     }
-    values.clear()
-    values.put(MediaStore.Images.Media.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
-    true
   } catch (_: Exception) {
     false
   }
@@ -144,11 +165,21 @@ fun ImageProcessingScreen(
     contract = ActivityResultContracts.GetContent()
   ) { uri ->
     if (uri != null) {
-      val src = ImageDecoder.createSource(context.contentResolver, uri)
-      inputBitmap = ImageDecoder.decodeBitmap(src).copy(Bitmap.Config.ARGB_8888, false)
-      outputBitmap = null
-      showOriginal = false
-      resultText = ""
+      scope.launch {
+        isProcessing = true
+        try {
+          inputBitmap = decodeToolImage(context, uri)
+          outputBitmap = null
+          showOriginal = false
+          resultText = ""
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Toast.makeText(context, "Failed to load image", Toast.LENGTH_SHORT).show()
+        } finally {
+          isProcessing = false
+        }
+      }
     }
   }
 
@@ -249,10 +280,19 @@ fun ImageProcessingScreen(
       }
       OutlinedButton(
         onClick = {
-          saved = saveBitmapToGallery(context, outBmp, "box_edit", saveFolder)
-          if (!saved) Toast.makeText(context, "Save failed", Toast.LENGTH_SHORT).show()
+          scope.launch {
+            isProcessing = true
+            try {
+              saved = withContext(Dispatchers.IO) {
+                saveBitmapToGallery(context, outBmp, "box_edit", saveFolder)
+              }
+              if (!saved) Toast.makeText(context, "Save failed", Toast.LENGTH_SHORT).show()
+            } finally {
+              isProcessing = false
+            }
+          }
         },
-        enabled = !saved,
+        enabled = !saved && !isProcessing,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -293,24 +333,44 @@ private fun MiganInpaintScreen(model: ImageModel) {
   var inputBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var originalBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var outputBitmap by remember { mutableStateOf<Bitmap?>(null) }
-  var brushSize by remember { mutableFloatStateOf(40f) }
+  var brushSize by remember { mutableFloatStateOf(36f) }
   var isProcessing by remember { mutableStateOf(false) }
   var statusText by remember { mutableStateOf("") }
-  val strokes = remember { mutableStateListOf<Pair<List<Offset>, Float>>() }
-  var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
-  var canvasWidthPx by remember { mutableIntStateOf(1) }
-  var canvasHeightPx by remember { mutableIntStateOf(1) }
+  val mask = remember { Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888) }
+  val maskCanvas = remember { android.graphics.Canvas(mask) }
+  val brush = remember {
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = android.graphics.Color.RED
+      strokeCap = Paint.Cap.ROUND
+    }
+  }
+  var maskVersion by remember { mutableIntStateOf(0) }
+  fun clearMask() {
+    mask.eraseColor(android.graphics.Color.TRANSPARENT)
+    maskVersion = 0
+  }
+  var imageSaved by remember(outputBitmap) { mutableStateOf(false) }
 
   val picker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.GetContent()
   ) { uri ->
     if (uri != null) {
-      val src = ImageDecoder.createSource(context.contentResolver, uri)
-      inputBitmap = ImageDecoder.decodeBitmap(src).copy(Bitmap.Config.ARGB_8888, false)
-      originalBitmap = inputBitmap
-      outputBitmap = null
-      strokes.clear()
-      statusText = ""
+      scope.launch {
+        isProcessing = true
+        try {
+          inputBitmap = decodeToolImage(context, uri, erase = true)
+          originalBitmap = inputBitmap
+          outputBitmap = null
+          clearMask()
+          statusText = ""
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Toast.makeText(context, "Failed to load image", Toast.LENGTH_SHORT).show()
+        } finally {
+          isProcessing = false
+        }
+      }
     }
   }
 
@@ -329,7 +389,7 @@ private fun MiganInpaintScreen(model: ImageModel) {
     ) {
       Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
       Spacer(modifier = Modifier.width(6.dp))
-      Text(if (inputBitmap == null) "Choose image" else "Choose a different image")
+      Text("Pick image")
     }
 
     val outBmp = outputBitmap
@@ -368,33 +428,41 @@ private fun MiganInpaintScreen(model: ImageModel) {
       ) {
         OutlinedButton(
           onClick = {
-            val saved = saveBitmapToGallery(context, outBmp, "box_inpaint")
-            Toast.makeText(
-              context,
-              if (saved) "Saved to Pictures/Box" else "Save failed",
-              Toast.LENGTH_SHORT,
-            ).show()
-          }
+            scope.launch {
+              isProcessing = true
+              try {
+                imageSaved = withContext(Dispatchers.IO) {
+                  saveBitmapToGallery(context, outBmp, "migan_erase", "LocalDiffusion")
+                }
+                if (!imageSaved) Toast.makeText(context, "Save failed", Toast.LENGTH_SHORT).show()
+              } finally {
+                isProcessing = false
+              }
+            }
+          },
+          enabled = !isProcessing && !imageSaved,
         ) {
           Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text("Save", maxLines = 1)
+          Text(if (imageSaved) "Saved" else "Save", maxLines = 1)
         }
         OutlinedButton(
+          enabled = !isProcessing,
           onClick = {
             inputBitmap = outBmp
             outputBitmap = null
-            strokes.clear()
+            clearMask()
             statusText = ""
           }
         ) {
           Text("Erase more", maxLines = 1)
         }
         OutlinedButton(
+          enabled = !isProcessing,
           onClick = {
             inputBitmap = originalBitmap
             outputBitmap = null
-            strokes.clear()
+            clearMask()
             statusText = ""
           }
         ) {
@@ -407,14 +475,12 @@ private fun MiganInpaintScreen(model: ImageModel) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      BoxWithConstraints(
+      Box(
         modifier = Modifier
           .fillMaxWidth()
           .aspectRatio(inBmp.width.toFloat() / inBmp.height.coerceAtLeast(1).toFloat())
           .clip(RoundedCornerShape(8.dp))
       ) {
-        canvasWidthPx = constraints.maxWidth
-        canvasHeightPx = constraints.maxHeight
         Image(
           bitmap = inBmp.asImageBitmap(),
           contentDescription = "Source image",
@@ -424,40 +490,32 @@ private fun MiganInpaintScreen(model: ImageModel) {
         Canvas(
           modifier = Modifier
             .fillMaxSize()
-            .pointerInput(brushSize) {
-              detectDragGestures(
-                onDragStart = { offset -> currentStroke = listOf(offset) },
-                onDrag = { change, _ ->
+            .pointerInput(brushSize, isProcessing, inBmp) {
+              if (isProcessing) return@pointerInput
+              awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                val scale = mask.width.toFloat() / size.width
+                brush.strokeWidth = brushSize
+                var last = down.position * scale
+                maskCanvas.drawPoint(last.x, last.y, brush)
+                maskVersion++
+                while (true) {
+                  val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                  if (change.isConsumed) break
                   change.consume()
-                  currentStroke = currentStroke + change.position
-                },
-                onDragEnd = {
-                  if (currentStroke.isNotEmpty()) {
-                    strokes.add(currentStroke to brushSize)
-                    currentStroke = emptyList()
-                  }
-                },
-                onDragCancel = { currentStroke = emptyList() },
-              )
-            }
-        ) {
-          val drawStroke: (List<Offset>, Float) -> Unit = { pts, width ->
-            if (pts.size == 1) {
-              drawCircle(Color(0x88FF3B30), radius = width / 2f, center = pts[0])
-            } else {
-              for (i in 0 until pts.size - 1) {
-                drawLine(
-                  color = Color(0x88FF3B30),
-                  start = pts[i],
-                  end = pts[i + 1],
-                  strokeWidth = width,
-                  cap = StrokeCap.Round,
-                )
+                  val next = change.position * scale
+                  maskCanvas.drawLine(last.x, last.y, next.x, next.y, brush)
+                  maskVersion++
+                  if (!change.pressed) break
+                  last = next
+                }
               }
             }
+        ) {
+          if (maskVersion > 0) {
+            drawImage(mask.asImageBitmap(), dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = 0.55f)
           }
-          strokes.forEach { (pts, width) -> drawStroke(pts, width) }
-          if (currentStroke.isNotEmpty()) drawStroke(currentStroke, brushSize)
         }
       }
 
@@ -470,6 +528,7 @@ private fun MiganInpaintScreen(model: ImageModel) {
         Slider(
           value = brushSize,
           onValueChange = { brushSize = it },
+          enabled = !isProcessing,
           valueRange = 12f..96f,
           modifier = Modifier.weight(1f),
         )
@@ -482,44 +541,16 @@ private fun MiganInpaintScreen(model: ImageModel) {
         Button(
           onClick = {
             val bmp = inputBitmap ?: return@Button
-            if (strokes.isEmpty()) {
+            if (maskVersion == 0) {
               Toast.makeText(context, "Draw over the object to erase first", Toast.LENGTH_SHORT).show()
               return@Button
             }
             scope.launch {
               isProcessing = true
               try {
-                val mask = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
-                val canvas = android.graphics.Canvas(mask)
-                val sx = bmp.width.toFloat() / canvasWidthPx.coerceAtLeast(1)
-                val sy = bmp.height.toFloat() / canvasHeightPx.coerceAtLeast(1)
-                val scale = maxOf(sx, sy)
-                val paint = Paint().apply {
-                  color = android.graphics.Color.WHITE
-                  style = Paint.Style.STROKE
-                  strokeCap = Paint.Cap.ROUND
-                  strokeJoin = Paint.Join.ROUND
-                  isAntiAlias = true
-                }
-                strokes.forEach { (pts, width) ->
-                  paint.strokeWidth = width * scale
-                  if (pts.size == 1) {
-                    canvas.drawPoint(pts[0].x * sx, pts[0].y * sy, paint)
-                  } else {
-                    for (i in 0 until pts.size - 1) {
-                      canvas.drawLine(
-                        pts[i].x * sx,
-                        pts[i].y * sy,
-                        pts[i + 1].x * sx,
-                        pts[i + 1].y * sy,
-                        paint,
-                      )
-                    }
-                  }
-                }
                 val out = TfliteImageToImageHelper.inpaint(model, bmp, mask)
                 outputBitmap = out
-                statusText = "Erased selected region (${out.width}×${out.height})."
+                statusText = ""
               } catch (e: Exception) {
                 statusText = "Error: ${e.message}"
               } finally {
@@ -527,18 +558,18 @@ private fun MiganInpaintScreen(model: ImageModel) {
               }
             }
           },
-          enabled = strokes.isNotEmpty() && !isProcessing,
+          enabled = maskVersion > 0 && !isProcessing,
         ) {
           Text("Erase")
         }
         OutlinedButton(
           onClick = {
-            strokes.clear()
+            clearMask()
             outputBitmap = null
           },
-          enabled = strokes.isNotEmpty() && !isProcessing,
+          enabled = maskVersion > 0 && !isProcessing,
         ) {
-          Text("Clear mask")
+          Text("Clear")
         }
       }
       }
@@ -702,7 +733,7 @@ class MiganTask @Inject constructor() : BundledImageTask() {
     id = BuiltInTaskId.MIGAN,
     label = "Erase",
     category = Category.IMAGE_GEN,
-    icon = Icons.Outlined.CleaningServices,
+    icon = Icons.Outlined.Healing,
     description = "Remove unwanted objects from photos on-device with MI-GAN (Places2).",
     shortDescription = "On-device object removal",
     models = mutableListOf(

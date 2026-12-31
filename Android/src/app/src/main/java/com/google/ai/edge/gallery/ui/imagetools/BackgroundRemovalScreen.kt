@@ -3,7 +3,7 @@ package com.google.ai.edge.gallery.ui.imagetools
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -103,15 +103,16 @@ fun BackgroundRemovalScreen(model: ImageModel) {
   val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
     if (uri != null) {
       scope.launch {
+        isProcessing = true
         try {
-          val bmp = withContext(Dispatchers.IO) {
-            val src = ImageDecoder.createSource(context.contentResolver, uri)
-            ImageDecoder.decodeBitmap(src).copy(Bitmap.Config.ARGB_8888, false)
-          }
-          sourceBitmap = bmp
+          sourceBitmap = decodeToolImage(context, uri)
           resultBitmap = null
-        } catch (t: Throwable) {
-          snackbarMessage = "Failed to load image: ${t.message}"
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          snackbarMessage = "Failed to load image: ${e.message}"
+        } finally {
+          isProcessing = false
         }
       }
     }
@@ -137,7 +138,7 @@ fun BackgroundRemovalScreen(model: ImageModel) {
         label = "bg_removal_source",
       ) { src ->
       if (src == null) {
-        BgPickPlaceholderCard(onClick = { picker.launch("image/*") })
+        BgPickPlaceholderCard(enabled = !isProcessing, onClick = { picker.launch("image/*") })
       } else {
         Column(
           modifier = Modifier.fillMaxWidth(),
@@ -184,7 +185,7 @@ fun BackgroundRemovalScreen(model: ImageModel) {
               horizontalArrangement = Arrangement.SpaceEvenly,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              IconButton(onClick = { picker.launch("image/*") }) {
+              IconButton(enabled = !isProcessing, onClick = { picker.launch("image/*") }) {
                 Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Change image")
               }
               AnimatedVisibility(
@@ -194,11 +195,12 @@ fun BackgroundRemovalScreen(model: ImageModel) {
               ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                   IconButton(
+                    enabled = !isProcessing,
                     onClick = {
                       val toSave = res ?: return@IconButton
                       scope.launch {
                         val ok = withContext(Dispatchers.IO) {
-                          saveBitmapToGallery(context, toSave, "box_bg")
+                          saveBitmapToGallery(context, toSave, "cutout")
                         }
                         snackbarMessage = if (ok) "Saved to Pictures" else "Save failed"
                       }
@@ -207,6 +209,7 @@ fun BackgroundRemovalScreen(model: ImageModel) {
                     Icon(Icons.Outlined.SaveAlt, contentDescription = "Save")
                   }
                   IconButton(
+                    enabled = !isProcessing,
                     onClick = {
                       val toShare = res ?: return@IconButton
                       scope.launch { shareCutoutBitmap(context, toShare) }
@@ -255,14 +258,17 @@ fun BackgroundRemovalScreen(model: ImageModel) {
                   val cut = TfliteImageHelper.removeBackground(model, src)
                   if (trimEdges) trimTransparent(cut) else cut
                 }
-              } catch (t: Throwable) {
-                snackbarMessage = "Failed: ${t.message}"
+              } catch (e: CancellationException) {
+                throw e
+              } catch (e: Exception) {
+                snackbarMessage = "Failed: ${e.message}"
+              } finally {
+                isProcessing = false
               }
-              isProcessing = false
             }
           },
           modifier = Modifier.fillMaxWidth(),
-          enabled = !isProcessing,
+          enabled = !isProcessing && src === sourceBitmap,
         ) {
           if (isProcessing) {
             CircularProgressIndicator(
@@ -285,6 +291,7 @@ fun BackgroundRemovalScreen(model: ImageModel) {
           exit = fadeOut(tween(150)) + shrinkVertically(),
         ) {
           OutlinedButton(
+            enabled = !isProcessing,
             onClick = { resultBitmap = null },
             modifier = Modifier.fillMaxWidth(),
           ) {
@@ -306,8 +313,9 @@ fun BackgroundRemovalScreen(model: ImageModel) {
 }
 
 @Composable
-private fun BgPickPlaceholderCard(onClick: () -> Unit) {
+private fun BgPickPlaceholderCard(enabled: Boolean, onClick: () -> Unit) {
   Card(
+    enabled = enabled,
     onClick = onClick,
     modifier = Modifier
       .fillMaxWidth()
