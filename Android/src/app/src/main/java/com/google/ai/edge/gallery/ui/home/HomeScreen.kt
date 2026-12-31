@@ -989,8 +989,7 @@ private fun TaskCard(
             Text(
               description,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              style =
-                MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
+              style = MaterialTheme.typography.bodyMedium,
               modifier = Modifier.clearAndSetSemantics {},
             )
           }

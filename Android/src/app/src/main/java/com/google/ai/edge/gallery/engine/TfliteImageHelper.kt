@@ -57,7 +57,7 @@ object TfliteImageHelper {
       }
       val denom = if (maxRgb == 0) 1f else maxRgb.toFloat()
 
-      val inBuf = ByteBuffer.allocateDirect(count * 3 * 4).order(ByteOrder.nativeOrder())
+      val inBuf = model.inputBuffer
       val floats = FloatArray(count * 3)
       if (isNchw) {
         for (i in 0 until count) {
@@ -86,8 +86,8 @@ object TfliteImageHelper {
           outShape[1] to outShape[2]
         }
       val outCount = outW * outH
-      val outBuf = ByteBuffer.allocateDirect(outCount * 4).order(ByteOrder.nativeOrder())
-      interp.run(inBuf, outBuf)
+      val outBuf = model.outputBuffer
+      model.predict()
       outBuf.rewind()
       val maskVals = FloatArray(outCount)
       outBuf.asFloatBuffer().get(maskVals)

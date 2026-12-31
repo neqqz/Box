@@ -100,7 +100,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -752,56 +751,120 @@ fun MessageInputText(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                  Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                   ) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(2.dp),
-                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    // Mic (voice input / dictation).
+                    val micActive = voiceInputActive || whisperUiState.isRecording
+                    val micTint by animateColorAsState(
+                      targetValue =
+                        if (micActive) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                      animationSpec = tween(durationMillis = 200),
+                      label = "mic_tint",
+                    )
+                    IconButton(
+                      modifier = Modifier.size(36.dp),
+                      enabled = !inProgress && !isResettingSession,
+                      onClick = {
+                        if (micActive) {
+                          onStopTts()
+                          val whisperTask = modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER)
+                          val loadedWhisper =
+                            whisperTask?.models?.firstOrNull { it.instance is WhisperEngine }
+                          if (whisperUiState.isRecording && loadedWhisper != null) {
+                            whisperViewModel.stopRecordingAndTranscribe(loadedWhisper)
+                          } else {
+                            onVoiceInputActiveChanged(false)
+                          }
+                        } else {
+                          when (PackageManager.PERMISSION_GRANTED) {
+                            ContextCompat.checkSelfPermission(
+                              context,
+                              Manifest.permission.RECORD_AUDIO,
+                            ) -> startVoiceInputAction()
+                            else ->
+                              voiceInputPermissionLauncher.launch(
+                                Manifest.permission.RECORD_AUDIO
+                              )
+                          }
+                        }
+                      },
                     ) {
-                      // Mic (voice input / dictation).
-                      val micActive = voiceInputActive || whisperUiState.isRecording
-                      val micBg by animateColorAsState(
+                      Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier,
+                      ) {
+                        Icon(
+                          Icons.Rounded.Mic,
+                          contentDescription = "Voice input toggle",
+                          tint = micTint,
+                          modifier = Modifier.size(20.dp),
+                        )
+                      }
+                    }
+
+                    // Speaker (voice reply toggle).
+                    val speakerTint by animateColorAsState(
+                      targetValue =
+                        if (voiceReplyEnabled) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                      animationSpec = tween(durationMillis = 200),
+                      label = "speaker_tint",
+                    )
+                    IconButton(
+                      modifier = Modifier.size(36.dp),
+                      onClick = {
+                        val next = !voiceReplyEnabled
+                        if (!next) {
+                          onStopTts()
+                        }
+                        voiceReplyEnabled = next
+                        context
+                          .getSharedPreferences("box_settings", android.content.Context.MODE_PRIVATE)
+                          .edit()
+                          .putBoolean("voice_reply_enabled", next)
+                          .apply()
+                      },
+                    ) {
+                      Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier,
+                      ) {
+                        Icon(
+                          if (voiceReplyEnabled) Icons.AutoMirrored.Rounded.VolumeUp
+                          else Icons.AutoMirrored.Rounded.VolumeOff,
+                          contentDescription = "Voice reply toggle",
+                          tint = speakerTint,
+                          modifier = Modifier.size(20.dp),
+                        )
+                      }
+                    }
+
+                    // Live camera mode (visible when model supports image).
+                    if (modelManagerUiState.selectedModel.llmSupportImage) {
+                      val cameraTint by animateColorAsState(
                         targetValue =
-                          if (micActive) MaterialTheme.colorScheme.errorContainer
-                          else Color.Transparent,
-                        animationSpec = tween(durationMillis = 200),
-                        label = "mic_bg",
-                      )
-                      val micTint by animateColorAsState(
-                        targetValue =
-                          if (micActive) MaterialTheme.colorScheme.onErrorContainer
+                          if (liveCameraActive) MaterialTheme.colorScheme.tertiary
                           else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = tween(durationMillis = 200),
-                        label = "mic_tint",
+                        label = "live_camera_tint",
                       )
                       IconButton(
-                        modifier = Modifier.size(36.dp),
+                      modifier = Modifier.size(36.dp),
                         enabled = !inProgress && !isResettingSession,
                         onClick = {
-                          if (micActive) {
-                            onStopTts()
-                            val whisperTask = modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER)
-                            val loadedWhisper =
-                              whisperTask?.models?.firstOrNull { it.instance is WhisperEngine }
-                            if (whisperUiState.isRecording && loadedWhisper != null) {
-                              whisperViewModel.stopRecordingAndTranscribe(loadedWhisper)
-                            } else {
-                              onVoiceInputActiveChanged(false)
-                            }
-                          } else {
-                            when (PackageManager.PERMISSION_GRANTED) {
-                              ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.RECORD_AUDIO,
-                              ) -> startVoiceInputAction()
-                              else ->
-                                voiceInputPermissionLauncher.launch(
-                                  Manifest.permission.RECORD_AUDIO
-                                )
-                            }
+                          when (PackageManager.PERMISSION_GRANTED) {
+                            ContextCompat.checkSelfPermission(
+                              context,
+                              Manifest.permission.CAMERA,
+                            ) -> onLiveCameraToggle()
+                            else ->
+                              liveCameraPermissionLauncher.launch(
+                                Manifest.permission.CAMERA
+                              )
                           }
                         },
                       ) {
@@ -810,101 +873,11 @@ fun MessageInputText(
                           modifier = Modifier,
                         ) {
                           Icon(
-                            Icons.Rounded.Mic,
-                            contentDescription = "Voice input toggle",
-                            tint = micTint,
+                            Icons.Rounded.Videocam,
+                            contentDescription = "Live camera mode",
+                            tint = cameraTint,
                             modifier = Modifier.size(20.dp),
                           )
-                        }
-                      }
-
-                      // Speaker (voice reply toggle).
-                      val speakerBg by animateColorAsState(
-                        targetValue =
-                          if (voiceReplyEnabled) MaterialTheme.colorScheme.primaryContainer
-                          else Color.Transparent,
-                        animationSpec = tween(durationMillis = 200),
-                        label = "speaker_bg",
-                      )
-                      val speakerTint by animateColorAsState(
-                        targetValue =
-                          if (voiceReplyEnabled) MaterialTheme.colorScheme.onPrimaryContainer
-                          else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(durationMillis = 200),
-                        label = "speaker_tint",
-                      )
-                      IconButton(
-                        modifier = Modifier.size(36.dp),
-                        onClick = {
-                          val next = !voiceReplyEnabled
-                          if (!next) {
-                            onStopTts()
-                          }
-                          voiceReplyEnabled = next
-                          context
-                            .getSharedPreferences("box_settings", android.content.Context.MODE_PRIVATE)
-                            .edit()
-                            .putBoolean("voice_reply_enabled", next)
-                            .apply()
-                        },
-                      ) {
-                        Box(
-                          contentAlignment = Alignment.Center,
-                          modifier = Modifier,
-                        ) {
-                          Icon(
-                            if (voiceReplyEnabled) Icons.AutoMirrored.Rounded.VolumeUp
-                            else Icons.AutoMirrored.Rounded.VolumeOff,
-                            contentDescription = "Voice reply toggle",
-                            tint = speakerTint,
-                            modifier = Modifier.size(20.dp),
-                          )
-                        }
-                      }
-
-                      // Live camera mode (visible when model supports image).
-                      if (modelManagerUiState.selectedModel.llmSupportImage) {
-                        val cameraBg by animateColorAsState(
-                          targetValue =
-                            if (liveCameraActive) MaterialTheme.colorScheme.tertiaryContainer
-                            else Color.Transparent,
-                          animationSpec = tween(durationMillis = 200),
-                          label = "live_camera_bg",
-                        )
-                        val cameraTint by animateColorAsState(
-                          targetValue =
-                            if (liveCameraActive) MaterialTheme.colorScheme.onTertiaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                          animationSpec = tween(durationMillis = 200),
-                          label = "live_camera_tint",
-                        )
-                        IconButton(
-                        modifier = Modifier.size(36.dp),
-                          enabled = !inProgress && !isResettingSession,
-                          onClick = {
-                            when (PackageManager.PERMISSION_GRANTED) {
-                              ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.CAMERA,
-                              ) -> onLiveCameraToggle()
-                              else ->
-                                liveCameraPermissionLauncher.launch(
-                                  Manifest.permission.CAMERA
-                                )
-                            }
-                          },
-                        ) {
-                          Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier,
-                          ) {
-                            Icon(
-                              Icons.Rounded.Videocam,
-                              contentDescription = "Live camera mode",
-                              tint = cameraTint,
-                              modifier = Modifier.size(20.dp),
-                            )
-                          }
                         }
                       }
                     }

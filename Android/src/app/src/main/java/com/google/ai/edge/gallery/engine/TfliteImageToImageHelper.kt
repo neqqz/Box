@@ -89,9 +89,9 @@ object TfliteImageToImageHelper {
   }
 
   suspend fun inpaint(model: ImageModel, bitmap: Bitmap, mask: Bitmap): Bitmap =
-    model.run { runMigan(it, bitmap, mask) }
+    model.run { runMigan(model, it, bitmap, mask) }
 
-  private fun runMigan(interp: Interpreter, bitmap: Bitmap, mask: Bitmap): Bitmap {
+  private fun runMigan(model: ImageModel, interp: Interpreter, bitmap: Bitmap, mask: Bitmap): Bitmap {
     val size = 512
     val area = size * size
     require(mask.width == bitmap.width && mask.height == bitmap.height)
@@ -105,8 +105,7 @@ object TfliteImageToImageHelper {
     val image = pixels(bitmap)
     val strokes = pixels(mask)
     // MI-GAN expects NCHW: centered keep mask, then three masked RGB planes.
-    val input =
-      ByteBuffer.allocateDirect(4 * area * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+    val input = model.inputBuffer
     val planes = input.asFloatBuffer()
     for (i in image.indices) {
       val keep = if (Color.alpha(strokes[i]) >= 128) 0f else 1f
@@ -115,9 +114,8 @@ object TfliteImageToImageHelper {
       planes.put(2 * area + i, (Color.green(image[i]) / 127.5f - 1f) * keep)
       planes.put(3 * area + i, (Color.blue(image[i]) / 127.5f - 1f) * keep)
     }
-    val output =
-      ByteBuffer.allocateDirect(3 * area * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
-    interp.run(input, output)
+    val output = model.outputBuffer
+    model.predict()
     output.rewind()
     val rgb = output.asFloatBuffer()
     fun channel(index: Int) = ((rgb.get(index) + 1f) * 127.5f).toInt().coerceIn(0, 255)

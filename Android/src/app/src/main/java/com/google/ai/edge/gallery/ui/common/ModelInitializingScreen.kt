@@ -20,8 +20,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -169,7 +170,13 @@ private fun InitializingPixelText(text: String, style: TextStyle) {
     }
   }
 
-  Text(text = annotated, style = style, textAlign = TextAlign.Center)
+  BasicText(
+    text = annotated,
+    style = style.copy(textAlign = TextAlign.Center),
+    maxLines = 1,
+    softWrap = false,
+    autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 24.sp, stepSize = 0.5.sp),
+  )
 }
 
 private fun cyclePaletteColor(palette: List<Color>, rawPhase: Float): Color {

@@ -132,6 +132,8 @@ dependencies {
   implementation(libs.commonmark)
   implementation(libs.richtext)
   implementation(libs.tflite)
+  implementation(libs.tensorflowGpu)
+  implementation(libs.tensorflowGpuApi)
   implementation(libs.camerax.core)
   implementation(libs.camerax.camera2)
   implementation(libs.camerax.lifecycle)
