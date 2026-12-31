@@ -24,14 +24,8 @@ import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import androidx.camera.core.CameraSelector
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -62,7 +56,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -93,7 +86,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -105,16 +97,11 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.ui.common.ModelInitializingScreen
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
@@ -124,7 +111,6 @@ import com.google.ai.edge.gallery.ui.common.FloatingBanner
 import com.google.ai.edge.gallery.ui.common.RotationalLoader
 import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
-import com.google.ai.edge.gallery.ui.theme.PressStart2PFontFamily
 import com.google.ai.edge.gallery.ui.theme.customColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -719,37 +705,19 @@ fun ChatPanel(
         if (messages.isEmpty() && pickedImagesCount == 0 && pickedAudioClipsCount == 0) {
           emptyStateComposable(selectedModel)
         }
-        // Loading screen when model is initialized for that first time.
-        val isFirstInitializing =
-          modelInitializationStatus?.status == ModelInitializationStatusType.INITIALIZING &&
-            modelInitializationStatus.isFirstInitialization(selectedModel)
+        val initializing =
+          modelInitializationStatus?.status != ModelInitializationStatusType.INITIALIZED &&
+            modelInitializationStatus?.status != ModelInitializationStatusType.ERROR
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.Center,
         ) {
           AnimatedVisibility(
-            isFirstInitializing,
+            initializing,
             enter = fadeIn() + scaleIn(initialScale = 0.9f),
             exit = fadeOut() + scaleOut(targetScale = 0.9f),
           ) {
-            Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface).fillMaxSize()) {
-              Column(
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-              ) {
-                InitializingDotsRow()
-                InitializingPixelText(
-                  text = "Initializing",
-                  style =
-                    MaterialTheme.typography.headlineLarge.copy(
-                      fontSize = 24.sp,
-                      fontWeight = FontWeight.Bold,
-                      fontFamily = PressStart2PFontFamily,
-                    ),
-                )
-              }
-            }
+            ModelInitializingScreen()
           }
         }
 
@@ -889,99 +857,4 @@ private suspend fun scrollToBottom(listState: LazyListState, animate: Boolean = 
       listState.scrollToItem(itemCount - 1, scrollOffset = 1000000)
     }
   }
-}
-
-@Composable
-private fun InitializingDotsRow() {
-  val baseColor = MaterialTheme.colorScheme.onSurface
-  val palette =
-    listOf(
-      baseColor.copy(alpha = 0.95f),
-      baseColor.copy(alpha = 0.55f),
-      baseColor.copy(alpha = 0.30f),
-    )
-  val transition = rememberInfiniteTransition(label = "init_dots")
-  val colorPhase by
-    transition.animateFloat(
-      initialValue = 0f,
-      targetValue = 1f,
-      animationSpec =
-        infiniteRepeatable(
-          animation = tween(durationMillis = 2200, easing = LinearEasing),
-          repeatMode = RepeatMode.Restart,
-        ),
-      label = "init_dots_color",
-    )
-
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    repeat(4) { index ->
-      val scale by
-        transition.animateFloat(
-          initialValue = 0.45f,
-          targetValue = 1f,
-          animationSpec =
-            infiniteRepeatable(
-              animation = tween(
-                durationMillis = 560,
-                delayMillis = index * 130,
-                easing = FastOutSlowInEasing,
-              ),
-              repeatMode = RepeatMode.Reverse,
-            ),
-          label = "init_dot_scale_$index",
-        )
-      val dotColor = cyclePaletteColor(palette, colorPhase + index * 0.12f)
-      Box(
-        modifier =
-          Modifier.size(12.dp)
-            .graphicsLayer {
-              scaleX = scale
-              scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(dotColor)
-      )
-    }
-  }
-}
-
-@Composable
-private fun InitializingPixelText(text: String, style: TextStyle) {
-  val baseColor = MaterialTheme.colorScheme.onSurface
-  val palette =
-    listOf(
-      baseColor.copy(alpha = 0.95f),
-      baseColor.copy(alpha = 0.65f),
-      baseColor.copy(alpha = 0.40f),
-    )
-  val transition = rememberInfiniteTransition(label = "init_text")
-  val phase by
-    transition.animateFloat(
-      initialValue = 0f,
-      targetValue = 1f,
-      animationSpec =
-        infiniteRepeatable(
-          animation = tween(durationMillis = 2200, easing = LinearEasing),
-          repeatMode = RepeatMode.Restart,
-        ),
-      label = "init_text_color",
-    )
-
-  val annotated = buildAnnotatedString {
-    text.forEachIndexed { index, ch ->
-      withStyle(SpanStyle(color = cyclePaletteColor(palette, phase + index * 0.07f))) {
-        append(ch)
-      }
-    }
-  }
-
-  Text(text = annotated, style = style, textAlign = TextAlign.Center)
-}
-
-private fun cyclePaletteColor(palette: List<Color>, rawPhase: Float): Color {
-  val size = palette.size
-  val normalized = ((rawPhase % 1f) + 1f) % 1f * size
-  val idx = normalized.toInt()
-  val fraction = normalized - idx
-  return lerp(palette[idx % size], palette[(idx + 1) % size], fraction)
 }

@@ -27,7 +27,8 @@ class ImageModel(context: Context, val asset: String) : AutoCloseable {
     val buffer = try {
       context.assets.openFd(asset).use { fd ->
         fd.createInputStream().use { stream ->
-          stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length)
+          // Touch the mapped weights on the initialization worker, before the first action.
+          stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length).load()
         }
       }
     } catch (_: IOException) {

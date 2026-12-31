@@ -25,7 +25,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.key
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -47,7 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import com.google.ai.edge.gallery.ui.common.ModelStartup
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.core.os.bundleOf
@@ -170,62 +170,55 @@ fun LlmSingleTurnScreen(
         )
       }
 
-      // Main UI after model is downloaded.
-      var mainUiVisible by remember { mutableStateOf(modelDownloaded) }
-      LaunchedEffect(modelDownloaded) { mainUiVisible = modelDownloaded }
-      val animatedAlpha by animateFloatAsState(targetValue = if (mainUiVisible) 1.0f else 0f)
-      Box(
-        contentAlignment = Alignment.BottomCenter,
-        modifier =
-          Modifier.fillMaxSize()
-            // Just hide the UI without removing it from the screen so that the scroll syncing
-            // from ResponsePanel still works.
-            .graphicsLayer { alpha = animatedAlpha },
-      ) {
-        VerticalSplitView(
-          modifier = Modifier.fillMaxSize(),
-          topView = {
-            PromptTemplatesPanel(
-              model = selectedModel,
-              viewModel = viewModel,
-              modelManagerViewModel = modelManagerViewModel,
-              onSend = { fullPrompt ->
-                viewModel.generateResponse(task = task, model = selectedModel, input = fullPrompt)
-
-                firebaseAnalytics?.logEvent(
-                  GalleryEvent.GENERATE_ACTION.id,
-                  bundleOf("capability_name" to task.id, "model_id" to selectedModel.name),
-                )
-              },
-              onStopButtonClicked = { model -> viewModel.stopResponse(model = model) },
+      if (modelDownloaded && modelInitializationStatus?.status != ModelInitializationStatusType.ERROR) {
+        key(selectedModel.name) {
+          ModelStartup(ready = modelManagerUiState.isModelInitialized(selectedModel)) {
+            VerticalSplitView(
               modifier = Modifier.fillMaxSize(),
-            )
-          },
-          bottomView = {
-            Box(
-              contentAlignment = Alignment.BottomCenter,
-              modifier =
-                Modifier.fillMaxSize().background(MaterialTheme.customColors.agentBubbleBgColor),
-            ) {
-              if (task.models.indexOf(selectedModel) >= 0) {
-                ResponsePanel(
-                  task = task,
+              topView = {
+                PromptTemplatesPanel(
                   model = selectedModel,
                   viewModel = viewModel,
                   modelManagerViewModel = modelManagerViewModel,
-                  modifier =
-                    Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding()),
+                  onSend = { fullPrompt ->
+                    viewModel.generateResponse(task = task, model = selectedModel, input = fullPrompt)
+
+                    firebaseAnalytics?.logEvent(
+                      GalleryEvent.GENERATE_ACTION.id,
+                      bundleOf("capability_name" to task.id, "model_id" to selectedModel.name),
+                    )
+                  },
+                  onStopButtonClicked = { model -> viewModel.stopResponse(model = model) },
+                  modifier = Modifier.fillMaxSize(),
                 )
-              }
-            }
-          },
-        )
+              },
+              bottomView = {
+                Box(
+                  contentAlignment = Alignment.BottomCenter,
+                  modifier =
+                    Modifier.fillMaxSize().background(MaterialTheme.customColors.agentBubbleBgColor),
+                ) {
+                  if (task.models.indexOf(selectedModel) >= 0) {
+                    ResponsePanel(
+                      task = task,
+                      model = selectedModel,
+                      viewModel = viewModel,
+                      modelManagerViewModel = modelManagerViewModel,
+                      modifier =
+                        Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding()),
+                    )
+                  }
+                }
+              },
+            )
+          }
+        }
       }
 
       if (showErrorDialog) {
         ErrorDialog(
           error = modelInitializationStatus?.error ?: "",
-          onDismiss = { showErrorDialog = false },
+          onDismiss = { showErrorDialog = false; handleNavigateUp() },
         )
       }
     }

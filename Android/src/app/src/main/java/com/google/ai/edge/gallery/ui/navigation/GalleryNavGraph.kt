@@ -43,9 +43,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.key
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +80,7 @@ import com.google.ai.edge.gallery.data.isLegacyTasks
 import com.google.ai.edge.gallery.firebaseAnalytics
 import com.google.ai.edge.gallery.ui.benchmark.BenchmarkScreen
 import com.google.ai.edge.gallery.ui.common.ErrorDialog
+import com.google.ai.edge.gallery.ui.common.ModelStartup
 import com.google.ai.edge.gallery.ui.common.ModelPageAppBar
 import com.google.ai.edge.gallery.ui.common.chat.ModelDownloadStatusInfoPanel
 import com.google.ai.edge.gallery.ui.home.HomeScreen
@@ -619,11 +618,14 @@ private fun CustomTaskScreen(
           // A downloaded model may still be allocating its runtime. Do not mount
           // camera, recorder or inference controls until initialization succeeds.
           true -> {
-            if (modelManagerUiState.isModelInitialized(selectedModel) && selectedModel.instance != null) {
-              key(selectedModel.name) { content(innerPadding.calculateBottomPadding()) }
-            } else if (modelInitializationStatus?.status != ModelInitializationStatusType.ERROR) {
-              Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+            if (modelInitializationStatus?.status != ModelInitializationStatusType.ERROR) {
+              key(task.id, selectedModel.name) {
+                ModelStartup(
+                  ready = modelManagerUiState.isModelInitialized(selectedModel) &&
+                    selectedModel.instance != null,
+                ) {
+                  content(innerPadding.calculateBottomPadding())
+                }
               }
             }
           }
