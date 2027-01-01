@@ -79,10 +79,6 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, 
         if (disable) unsetenv("GGML_DISABLE_VULKAN");
         return;
     }
-    // RMS_NORM_MUL_ROPE fusion gives NaN/garbage on Adreno 710 (test-backend-ops); the other shader bugs are patched in ggml.
-    // Anything else can be switched via files/vk_env.txt (KEY=VALUE per line).
-    // Only for the Qualcomm driver: with Turnip loaded (GGML_VK_PROC_ADDR set) fusion stays on.
-    if (getenv("GGML_VK_PROC_ADDR") == nullptr) setenv("GGML_VK_DISABLE_FUSION", "1", 0);
     redirectStderrOnce();
 #ifdef BOX_HAS_VULKAN
     // CPU may have initialized the registry before Turnip was loaded.
