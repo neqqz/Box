@@ -302,6 +302,31 @@ fun MessageInputText(
     onVoiceInputActiveChanged(false)
   }
 
+  // Preload the downloaded local voice model for this chat session so tapping mic starts faster.
+  LaunchedEffect(modelManagerUiState.modelDownloadStatus) {
+    val tasks = listOfNotNull(
+      modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER),
+      modelManagerViewModel.getTaskById(BuiltInTaskId.SENSE_VOICE),
+    )
+    val candidates = tasks.flatMap { task -> task.models.map { task to it } }
+    val alreadyLoaded = candidates.any { (_, model) ->
+      model.instance is WhisperEngine || model.instance is SenseVoiceEngine
+    }
+    if (alreadyLoaded) return@LaunchedEffect
+    val downloaded = candidates.firstOrNull { (_, model) ->
+      modelManagerUiState.modelDownloadStatus[model.name]?.status == ModelDownloadStatusType.SUCCEEDED
+    } ?: return@LaunchedEffect
+    val (voiceTask, candidateModel) = downloaded
+    val status = modelManagerUiState.modelInitializationStatus[candidateModel.name]?.status
+    if (status == null || status == ModelInitializationStatusType.NOT_INITIALIZED) {
+      modelManagerViewModel.initializeModel(
+        context = context,
+        task = voiceTask,
+        model = candidateModel,
+      )
+    }
+  }
+
   // Never start the microphone from a late model load after leaving the conversation.
   DisposableEffect(lifecycleOwner, whisperViewModel) {
     val observer = object : DefaultLifecycleObserver {

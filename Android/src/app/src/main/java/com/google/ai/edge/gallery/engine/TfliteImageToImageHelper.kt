@@ -98,41 +98,57 @@ object TfliteImageToImageHelper {
     require(interp.getInputTensor(0).shape().contentEquals(intArrayOf(1, 4, size, size)))
     require(interp.getOutputTensor(0).shape().contentEquals(intArrayOf(1, 3, size, size)))
 
-    fun pixels(source: Bitmap): IntArray =
-      IntArray(area).also {
-        Bitmap.createScaledBitmap(source, size, size, true).getPixels(it, 0, size, 0, 0, size, size)
+    fun pixels(source: Bitmap): IntArray {
+      val scaled = if (source.width == size && source.height == size) {
+        source
+      } else {
+        Bitmap.createScaledBitmap(source, size, size, true)
       }
+      return IntArray(area).also {
+        scaled.getPixels(it, 0, size, 0, 0, size, size)
+        if (scaled !== source) scaled.recycle()
+      }
+    }
     val image = pixels(bitmap)
     val strokes = pixels(mask)
     // MI-GAN expects NCHW: centered keep mask, then three masked RGB planes.
-    val input = model.inputBuffer
-    val planes = input.asFloatBuffer()
+    // Bulk FloatArray copy avoids ~1.8M per-element direct ByteBuffer JNI calls.
+    val inputFloats = FloatArray(4 * area)
     for (i in image.indices) {
-      val keep = if (Color.alpha(strokes[i]) >= 128) 0f else 1f
-      planes.put(i, keep - 0.5f)
-      planes.put(area + i, (Color.red(image[i]) / 127.5f - 1f) * keep)
-      planes.put(2 * area + i, (Color.green(image[i]) / 127.5f - 1f) * keep)
-      planes.put(3 * area + i, (Color.blue(image[i]) / 127.5f - 1f) * keep)
+      val px = image[i]
+      val keep = if ((strokes[i] ushr 24) >= 128) 0f else 1f
+      inputFloats[i] = keep - 0.5f
+      inputFloats[area + i] = (((px shr 16) and 0xFF) / 127.5f - 1f) * keep
+      inputFloats[2 * area + i] = (((px shr 8) and 0xFF) / 127.5f - 1f) * keep
+      inputFloats[3 * area + i] = ((px and 0xFF) / 127.5f - 1f) * keep
     }
+    val input = model.inputBuffer
+    input.rewind()
+    input.asFloatBuffer().put(inputFloats)
     val output = model.outputBuffer
     model.predict()
     output.rewind()
-    val rgb = output.asFloatBuffer()
-    fun channel(index: Int) = ((rgb.get(index) + 1f) * 127.5f).toInt().coerceIn(0, 255)
+    val outputFloats = FloatArray(3 * area)
+    output.asFloatBuffer().get(outputFloats)
+    fun channel(index: Int) = ((outputFloats[index] + 1f) * 127.5f).toInt().coerceIn(0, 255)
     for (i in image.indices) {
       image[i] = Color.rgb(channel(i), channel(area + i), channel(2 * area + i))
     }
     // Composite at source resolution so untouched pixels survive repeated edits.
     val generated = Bitmap.createBitmap(image, size, size, Bitmap.Config.ARGB_8888)
     val result = bitmap.copy(Bitmap.Config.ARGB_8888, true)
-    val canvas = android.graphics.Canvas(result)
-    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
-    val bounds = android.graphics.Rect(0, 0, bitmap.width, bitmap.height)
-    val layer = canvas.saveLayer(null, null)
-    canvas.drawBitmap(generated, null, bounds, paint)
-    paint.blendMode = android.graphics.BlendMode.DST_IN
-    canvas.drawBitmap(mask, null, bounds, paint)
-    canvas.restoreToCount(layer)
+    try {
+      val canvas = android.graphics.Canvas(result)
+      val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+      val bounds = android.graphics.Rect(0, 0, bitmap.width, bitmap.height)
+      val layer = canvas.saveLayer(null, null)
+      canvas.drawBitmap(generated, null, bounds, paint)
+      paint.blendMode = android.graphics.BlendMode.DST_IN
+      canvas.drawBitmap(mask, null, bounds, paint)
+      canvas.restoreToCount(layer)
+    } finally {
+      generated.recycle()
+    }
     return result
   }
 }
