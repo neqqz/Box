@@ -8,7 +8,11 @@ import org.tensorflow.lite.Interpreter
 
 object TfliteImageToImageHelper {
 
-  suspend fun processImageToImage(model: ImageModel, bitmap: Bitmap): Bitmap {
+  suspend fun processImageToImage(
+    model: ImageModel,
+    bitmap: Bitmap,
+    progress: (Float) -> Unit = {},
+  ): Bitmap {
     val context = currentCoroutineContext()
     return model.run { interp ->
       val input = interp.getInputTensor(0)
@@ -43,7 +47,9 @@ object TfliteImageToImageHelper {
 
       val margin = w / 16
       val columns = tileStarts(work.width, w)
-      for (y in tileStarts(work.height, h)) {
+      val rows = tileStarts(work.height, h)
+      var completed = 0
+      for (y in rows) {
         for (x in columns) {
           context.ensureActive()
           // Zero padding for narrow images. Only write the valid region back.
@@ -62,6 +68,7 @@ object TfliteImageToImageHelper {
               colors[i] = Color.rgb(channel(i, 0), channel(i, 1), channel(i, 2))
             }
             val tile = Bitmap.createBitmap(colors, outW, outH, Bitmap.Config.ARGB_8888)
+            progress(1f)
             return@run Bitmap.createScaledBitmap(tile, width * factor, height * factor, true)
           }
           val left = if (x == 0) 0 else margin
@@ -85,6 +92,7 @@ object TfliteImageToImageHelper {
               (right - left) * factor,
               (bottom - top) * factor,
             )
+          progress((++completed).toFloat() / (columns.size * rows.size))
         }
       }
       checkNotNull(result)

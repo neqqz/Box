@@ -61,3 +61,23 @@ For device comparisons use the same source image, brush mask, model and thermal
 conditions. Measure cold editor entry separately from the first edit and repeated
 edits. Check Logcat for GPU fallback. For llama.cpp record first visible text and
 generation speed separately, using the same model, prompt, context and backend.
+
+## Portrait Sketch and Flatten
+
+Static evidence from the same 3.5.8 PQC APK, read in JADX 1.5.3 fallback output.
+
+| Reference | Observed operation | Fork implementation |
+| --- | --- | --- |
+| OiOoi1OOoOO, OiOoi0I0o0i, OO00l1Il L4df–L588 | Portrait U²-Net, planar normalized RGB at 512², inverse min/max grayscale, resize to portrait dimensions | TfliteImageHelper.sketch shares preprocessing with background removal |
+| IiO0OilI, I0Iolooi L4a9–L53d | Planar BGR at 256², 3×3 clamped mean on two 128² coordinate planes, bilinear grid and source sampling, black outside the frame | DewarpGrid and TfliteImageHelper.flatten, 2048 px long-edge limit |
+| iI111lOOO, i1Oilo0O1i, iI0lOII, iI1ili10I | Operation name and integer percentage | Stage progress for Sketch and Flatten, tile counts for Restore and Upscale |
+
+Linux CPU checks with LiteRT 2.5.0 on synthetic inputs confirmed the following
+FP32 tensor shapes and finite output for the pinned model files.
+
+| File | Input | First output | SHA-256 |
+| --- | --- | --- | --- |
+| portrait.tflite | 1×3×512×512 | 1×1×512×512 | 83d7f0d698682eee2380cf09643560aabeacf30c0bd8083dc07ce47071afdc7d |
+| dewarp.tflite | 1×3×256×256 | 1×2×128×128 | 0f72fc016f50bd16cc2055e0b499a4317702ed81b3ff6672fd9affe0bad6d064 |
+
+Android GPU output, timing and screen appearance still require a device comparison.

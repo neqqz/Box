@@ -162,10 +162,12 @@ internal fun saveBitmapToGallery(context: Context, bitmap: Bitmap, prefix: Strin
 @Composable
 fun ImageProcessingScreen(
   actionLabel: String,
+  progressLabel: String,
   saveFolder: String,
   chooseEmptyLabel: String = "Choose image",
   chooseDifferentLabel: String = "Choose a different image",
-  onProcess: suspend (Context, Bitmap) -> Pair<Bitmap?, String>,
+  maxSide: Int = Int.MAX_VALUE,
+  onProcess: suspend (Bitmap, (Float) -> Unit) -> Bitmap,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -173,6 +175,7 @@ fun ImageProcessingScreen(
   var outputBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var showOriginal by remember { mutableStateOf(false) }
   var resultText by remember { mutableStateOf("") }
+  var progress by remember { mutableFloatStateOf(-1f) }
   var isProcessing by remember { mutableStateOf(false) }
   var saved by remember(outputBitmap) { mutableStateOf(false) }
 
@@ -183,7 +186,7 @@ fun ImageProcessingScreen(
       scope.launch {
         isProcessing = true
         try {
-          inputBitmap = decodeToolImage(context, uri)
+          inputBitmap = decodeToolImage(context, uri, maxSide = maxSide)
           outputBitmap = null
           showOriginal = false
           resultText = ""
@@ -237,13 +240,16 @@ fun ImageProcessingScreen(
           scope.launch {
             isProcessing = true
             try {
-              val (outBmp, text) = onProcess(context, bmp)
-              outputBitmap = outBmp
+              resultText = ""
+              progress = 0f
+              outputBitmap = onProcess(bmp) { progress = it }
               showOriginal = false
-              resultText = text
+            } catch (e: CancellationException) {
+              throw e
             } catch (e: Exception) {
               resultText = "Error: ${e.message}"
             } finally {
+              progress = -1f
               isProcessing = false
             }
           }
@@ -255,7 +261,14 @@ fun ImageProcessingScreen(
       }
 
     if (isProcessing) {
-      CircularProgressIndicator()
+      if (progress >= 0f) {
+        androidx.compose.material3.LinearProgressIndicator(
+          progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()
+        )
+        Text("$progressLabel… ${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+      } else {
+        CircularProgressIndicator()
+      }
     }
 
     if (resultText.isNotEmpty()) {
@@ -624,10 +637,14 @@ private fun bundledModel(name: String, info: String, file: String, assetPath: St
     showRunAgainButton = false,
   )
 
-abstract class BundledImageTask : CustomTask {
+abstract class TfliteImageTask : CustomTask {
   final override fun initializeModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: (String) -> Unit) {
     val image = try {
-      ImageModel(context, model.localModelFilePathOverride)
+      if (model.localModelFilePathOverride.isNotEmpty()) {
+        ImageModel(context, model.localModelFilePathOverride)
+      } else {
+        ImageModel(context, java.io.File(model.getPath(context)))
+      }
     } catch (e: Exception) {
       onDone(e.message?.takeIf { it.isNotBlank() } ?: "Could not initialize ${model.name}")
       return
@@ -652,7 +669,7 @@ abstract class BundledImageTask : CustomTask {
   abstract fun ImageScreen(selected: Model, image: ImageModel)
 }
 
-class BackgroundRemovalTask @Inject constructor() : BundledImageTask() {
+class BackgroundRemovalTask @Inject constructor() : TfliteImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.BACKGROUND_REMOVAL,
     label = "Background Removal",
@@ -673,7 +690,7 @@ class BackgroundRemovalTask @Inject constructor() : BundledImageTask() {
   }
 }
 
-class RestoreTask @Inject constructor() : BundledImageTask() {
+class RestoreTask @Inject constructor() : TfliteImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.RESTORE,
     label = "Restore",
@@ -689,14 +706,13 @@ class RestoreTask @Inject constructor() : BundledImageTask() {
 
   @Composable
   override fun ImageScreen(selected: Model, image: ImageModel) {
-    ImageProcessingScreen("Restore Image", "Restored") { _, bmp ->
-      val out = TfliteImageToImageHelper.processImageToImage(image, bmp)
-      out to "Restored with ${selected.name} (${out.width}×${out.height})."
+    ImageProcessingScreen("Restore", "Restoring", "Restored", maxSide = 2048) { bmp, progress ->
+      TfliteImageToImageHelper.processImageToImage(image, bmp, progress)
     }
   }
 }
 
-class UpscaleTask @Inject constructor() : BundledImageTask() {
+class UpscaleTask @Inject constructor() : TfliteImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.UPSCALE,
     label = "Upscale",
@@ -714,14 +730,13 @@ class UpscaleTask @Inject constructor() : BundledImageTask() {
 
   @Composable
   override fun ImageScreen(selected: Model, image: ImageModel) {
-    ImageProcessingScreen("Upscale 4×", "Upscaled") { _, bmp ->
-      val out = TfliteImageToImageHelper.processImageToImage(image, bmp)
-      out to "Upscaled to ${out.width}×${out.height} using ${selected.name}."
+    ImageProcessingScreen("Upscale", "Upscaling", "Upscaled", maxSide = 1024) { bmp, progress ->
+      TfliteImageToImageHelper.processImageToImage(image, bmp, progress)
     }
   }
 }
 
-class MobileNetTask @Inject constructor() : BundledImageTask() {
+class MobileNetTask @Inject constructor() : TfliteImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.MOBILENET,
     label = "Identify",
@@ -743,7 +758,7 @@ class MobileNetTask @Inject constructor() : BundledImageTask() {
   }
 }
 
-class MiganTask @Inject constructor() : BundledImageTask() {
+class MiganTask @Inject constructor() : TfliteImageTask() {
   override val task: Task = Task(
     id = BuiltInTaskId.MIGAN,
     label = "Erase",
