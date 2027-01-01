@@ -1,4 +1,8 @@
 #include <cstdlib>
+#include <mutex>
+#ifdef BOX_HAS_VULKAN
+#include "ggml-vulkan.h"
+#endif
 #include <string>
 #include "LLMInference.h"
 #include <jni.h>
@@ -64,12 +68,28 @@ Java_com_jegly_offlineLLM_smollm_SmolLM_setupCustomVulkanDriver(JNIEnv* env, job
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, jstring nativeLibDir) {
+Java_com_jegly_offlineLLM_smollm_SmolLM_initBackends(JNIEnv* env, jobject thiz, jstring nativeLibDir, jboolean cpuOnly) {
+    static std::mutex backendMutex;
+    std::lock_guard<std::mutex> lock(backendMutex);
+    // ggml constructs the global registry on first access, including Vulkan by default.
+    if (cpuOnly) {
+        const bool disable = getenv("GGML_DISABLE_VULKAN") == nullptr;
+        if (disable) setenv("GGML_DISABLE_VULKAN", "1", 0);
+        ggml_backend_dev_count();
+        if (disable) unsetenv("GGML_DISABLE_VULKAN");
+        return;
+    }
     // RMS_NORM_MUL_ROPE fusion gives NaN/garbage on Adreno 710 (test-backend-ops); the other shader bugs are patched in ggml.
     // Anything else can be switched via files/vk_env.txt (KEY=VALUE per line).
     // Only for the Qualcomm driver: with Turnip loaded (GGML_VK_PROC_ADDR set) fusion stays on.
     if (getenv("GGML_VK_PROC_ADDR") == nullptr) setenv("GGML_VK_DISABLE_FUSION", "1", 0);
     redirectStderrOnce();
+#ifdef BOX_HAS_VULKAN
+    // CPU may have initialized the registry before Turnip was loaded.
+    if (!getenv("GGML_DISABLE_VULKAN") && !ggml_backend_reg_by_name(GGML_VK_NAME)) {
+        if (auto reg = ggml_backend_vk_reg()) ggml_backend_register(reg);
+    }
+#endif
     if (nativeLibDir == nullptr) {
         ggml_backend_load_all();
         return;

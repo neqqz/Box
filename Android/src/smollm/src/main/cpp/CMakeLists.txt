@@ -62,6 +62,10 @@ function(build_library target_name)
             ${target_name}
             android log llama llama-common adrenotools
     )
+    if (TARGET ggml-vulkan)
+        target_compile_definitions(${target_name} PRIVATE BOX_HAS_VULKAN)
+        target_link_libraries(${target_name} ggml-vulkan)
+    endif()
     target_link_options(
             ${target_name}
             PRIVATE

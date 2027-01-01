@@ -284,7 +284,7 @@ fun ModelPageAppBar(
             if (config.needReinitialization) {
               needReinitialization = true
             }
-            break
+            if (needReinitialization) break
           }
         }
         if (same) {

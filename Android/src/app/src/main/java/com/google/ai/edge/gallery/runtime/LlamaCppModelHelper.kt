@@ -94,8 +94,13 @@ object LlamaCppModelHelper : LlmModelHelper {
         }
         // Turnip is the default Vulkan driver for GPU runs; BOX_VK_DRIVER=system (vk_env.txt) switches back to Qualcomm's.
         if (useGpu && nGpuLayers > 0 && System.getenv("BOX_VK_DRIVER") != "system") setupTurnipDriver(context, engine)
-        engine.loadBackends(context.applicationInfo.nativeLibraryDir)
+        engine.loadBackends(context.applicationInfo.nativeLibraryDir, cpuOnly = nGpuLayers == 0)
         val gpuDevice = if (useGpu && nGpuLayers > 0) engine.getGpuDeviceInfo() else ""
+        if (useGpu && nGpuLayers > 0 && gpuDevice.isBlank()) {
+            engines.remove(model.name)
+            onDone("GPU selected, but no GPU device is available. Check the Vulkan driver.")
+            return
+        }
         Log.d(
             TAG,
             "Initializing llama.cpp engine for: $modelPath " +

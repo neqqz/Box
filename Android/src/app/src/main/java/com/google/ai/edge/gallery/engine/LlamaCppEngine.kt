@@ -56,8 +56,8 @@ class LlamaCppEngine {
         val contextLengthUsed: Int,
     )
 
-    fun loadBackends(nativeLibDir: String) {
-        instance.loadBackends(nativeLibDir)
+    fun loadBackends(nativeLibDir: String, cpuOnly: Boolean) {
+        instance.loadBackends(nativeLibDir, cpuOnly)
     }
 
     fun useCustomVulkanDriver(hookLibDir: String, driverDir: String, driverName: String): String =

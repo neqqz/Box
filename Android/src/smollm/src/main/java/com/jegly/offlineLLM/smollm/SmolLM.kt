@@ -76,8 +76,8 @@ class SmolLM {
             "setupCustomVulkanDriver failed: $t"
         }
 
-    fun loadBackends(nativeLibDir: String) {
-        initBackends(nativeLibDir)
+    fun loadBackends(nativeLibDir: String, cpuOnly: Boolean) {
+        initBackends(nativeLibDir, cpuOnly)
     }
 
     fun getGpuDeviceInfo(): String =
@@ -194,7 +194,7 @@ class SmolLM {
         check(nativePtr != 0L) { "Model is not loaded. Call SmolLM.load() first." }
     }
 
-    private external fun initBackends(nativeLibDir: String)
+    private external fun initBackends(nativeLibDir: String, cpuOnly: Boolean)
     private external fun setupCustomVulkanDriver(hookLibDir: String, driverDir: String, driverName: String): String
     private external fun getGpuDeviceName(): String
     private external fun loadModel(
