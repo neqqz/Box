@@ -13,9 +13,10 @@ set(GGML_DIR ${LLAMA_DIR}/ggml)
 set(COMMON_DIR ${LLAMA_DIR}/common)
 set(VENDOR_DIR ${LLAMA_DIR}/vendor)
 
+# llama-common is shared and must export its C++ helpers to smollm.
 target_compile_options(
         llama
-        PUBLIC
+        PRIVATE
         -fvisibility=hidden -fvisibility-inlines-hidden
 )
 target_compile_options(
