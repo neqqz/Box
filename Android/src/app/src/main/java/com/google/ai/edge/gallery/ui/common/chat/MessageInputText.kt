@@ -771,6 +771,7 @@ fun MessageInputText(
                   }
                 }
 
+                val micActive = voiceModel != null || voiceInputActive || whisperUiState.isRecording
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -781,7 +782,6 @@ fun MessageInputText(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                   ) {
                     // Mic (voice input / dictation).
-                    val micActive = voiceModel != null || voiceInputActive || whisperUiState.isRecording
                     val micTint by animateColorAsState(
                       targetValue =
                         if (micActive) MaterialTheme.colorScheme.error
