@@ -1,0 +1,32 @@
+--- a/src/hook/hook_impl.cpp
++++ b/src/hook/hook_impl.cpp
+@@ -53,7 +53,8 @@
+     }
+ 
+     // customDriverDir will be empty if ADRENOTOOLS_DRIVER_CUSTOM isn't set therefore it's fine to have either way
+-    auto driverNs{android_create_namespace(filename, hook_params->customDriverDir.c_str(),
++    const auto searchPath = hook_params->customDriverDir + ":" + hook_params->hookLibDir;
++    auto driverNs{android_create_namespace(filename, searchPath.c_str(),
+                                            hook_params->hookLibDir.c_str(), ANDROID_NAMESPACE_TYPE_SHARED,
+                                            nullptr, extinfo->library_namespace)};
+     if (!driverNs) {
+@@ -67,13 +68,17 @@
+     // Preload ourself, a new instance will be created since we have different linker ancestory
+     // If we don't preload we get a weird issue where despite being in NEEDED of the hook lib the hook's symbols will overwrite ours and cause an infinite loop
+     auto hookImpl{linkernsbypass_namespace_dlopen("libhook_impl.so", RTLD_NOW, driverNs)};
+-    if (!hookImpl)
++    if (!hookImpl) {
++        LOGI("Cannot load libhook_impl.so in driver namespace: %s", dlerror());
+         return nullptr;
++    }
+ 
+     // Pass parameters to ourself
+     auto initHookParam{reinterpret_cast<void (*)(const void *)>(dlsym(hookImpl, "init_hook_param"))};
+-    if (!initHookParam)
++    if (!initHookParam) {
++        LOGI("Cannot resolve init_hook_param: %s", dlerror());
+         return nullptr;
++    }
+ 
+     initHookParam(hook_params);
+ 

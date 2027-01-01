@@ -62,6 +62,10 @@ jobs:
           cmake --install "$RUNNER_TEMP/spirv-headers-build"
           echo "SPIRV_HEADERS_DIR=$RUNNER_TEMP/spirv-headers" >> "$GITHUB_ENV"
 
+      - name: Configure Turnip hook library search
+        working-directory: Android/src/libadrenotools
+        run: git apply ../../patches/adrenotools-hook-search.patch
+
       - name: Apply Turnip loader and Hexagon integration patches
         working-directory: Android/src/llama.cpp
         run: |

@@ -31,6 +31,8 @@ plugins {
 }
 
 android {
+  // libadrenotools reopens its hooks by filename in a separate linker namespace.
+  packaging.jniLibs.useLegacyPackaging = true
   namespace = "com.google.ai.edge.gallery"
   ndkVersion = "27.2.12479018"
   compileSdk {
