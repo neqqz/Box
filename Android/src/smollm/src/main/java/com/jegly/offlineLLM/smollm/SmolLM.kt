@@ -127,13 +127,18 @@ class SmolLM {
         return getContextSizeUsed(nativePtr)
     }
 
-    fun getResponseAsFlow(query: String): Flow<String> = flow {
+    fun getResponseAsFlow(query: String, thinking: Boolean? = null): Flow<String> = flow {
         val handle = synchronized(this@SmolLM) {
             verifyHandle()
-            startCompletion(nativePtr, query)
+            startCompletion(nativePtr, query, when (thinking) {
+                true -> 1
+                false -> 0
+                null -> -1
+            })
             nativePtr
         }
         try {
+            if (thinking == true) emit("<think>")
             while (true) {
                 val piece = synchronized(this@SmolLM) {
                     check(nativePtr == handle) { "Model was released" }
@@ -152,7 +157,7 @@ class SmolLM {
     @Synchronized
     fun getResponse(query: String): String {
         verifyHandle()
-        startCompletion(nativePtr, query)
+        startCompletion(nativePtr, query, -1)
         var piece = completionLoop(nativePtr)
         var response = ""
         while (piece != "[EOG]") {
@@ -204,7 +209,7 @@ class SmolLM {
     private external fun getResponseGenerationSpeed(modelPtr: Long): Float
     private external fun getContextSizeUsed(modelPtr: Long): Int
     private external fun close(modelPtr: Long)
-    private external fun startCompletion(modelPtr: Long, prompt: String)
+    private external fun startCompletion(modelPtr: Long, prompt: String, thinking: Int)
     private external fun completionLoop(modelPtr: Long): String
     private external fun stopCompletion(modelPtr: Long)
     private external fun resetConversation(modelPtr: Long)

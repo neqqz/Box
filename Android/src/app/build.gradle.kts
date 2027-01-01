@@ -110,6 +110,7 @@ kotlin {
 }
 
 dependencies {
+  implementation("org.jsoup:jsoup:1.18.3")
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
@@ -184,6 +185,7 @@ dependencies {
 
   kapt(libs.hilt.android.compiler)
   testImplementation(libs.junit)
+  testImplementation("org.json:json:20240303")
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(platform(libs.androidx.compose.bom))

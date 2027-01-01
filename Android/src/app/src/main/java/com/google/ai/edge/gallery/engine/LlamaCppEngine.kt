@@ -174,6 +174,8 @@ class LlamaCppEngine {
 
     fun generateResponse(
         query: String,
+        thinking: Boolean?,
+        onThinking: (String) -> Unit,
         onToken: (String) -> Unit,
         onComplete: (GenerationResult) -> Unit,
         onCancelled: () -> Unit,
@@ -194,11 +196,14 @@ class LlamaCppEngine {
                     pendingReset?.join()
                     isGenerating = true
                     lastTokensPerSecond = -1f
-                    val output = LlamaOutput()
+                    val output = LlamaOutput(captureThinking = thinking == true)
                     var first = true
                     val started = System.nanoTime()
                     val duration = measureTime {
-                        instance.getResponseAsFlow(query).visibleDeltas(output).collect { delta ->
+                        instance.getResponseAsFlow(query, thinking)
+                            .visibleDeltas(output, onThinking = { text ->
+                                withContext(Dispatchers.Main) { onThinking(text) }
+                            }).collect { delta ->
                             if (first) {
                                 android.util.Log.d("LlamaCppEngine", "First visible text: ${(System.nanoTime() - started) / 1_000_000} ms")
                                 first = false

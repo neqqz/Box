@@ -229,7 +229,7 @@ LLMInference::getContextSizeUsed() const {
 }
 
 void
-LLMInference::startCompletion(const char *query) {
+LLMInference::startCompletion(const char *query, int thinking) {
     if (!_storeChats) {
         _formattedMessages.clear();
         _formattedMessages = std::vector<char>(llama_n_ctx(_ctx));
@@ -241,7 +241,7 @@ LLMInference::startCompletion(const char *query) {
     _cacheResponseTokens.clear();
     
     std::string queryString(query);
-    if (queryString.find("<turn|") != std::string::npos || queryString.find("<start_of_turn>") != std::string::npos) {
+    if (thinking < 0 && (queryString.find("<turn|") != std::string::npos || queryString.find("<start_of_turn>") != std::string::npos)) {
          _promptTokens = common_tokenize(llama_model_get_vocab(_model), queryString, true, true);
     } else {
         addChatMessage(query, "user");
@@ -266,6 +266,7 @@ LLMInference::startCompletion(const char *query) {
             );
         }
         
+        std::string prompt;
         if (new_len < 0) {
             LOGe("llama_chat_apply_template() failed, using fallback formatting");
             std::stringstream fallback;
@@ -273,12 +274,16 @@ LLMInference::startCompletion(const char *query) {
                 fallback << msg.role << ": " << msg.content << "\n";
             }
             fallback << _assistantRole << ":";
-            std::string prompt = fallback.str();
-            _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
+            prompt = fallback.str();
         } else {
-            std::string prompt(_formattedMessages.begin(), _formattedMessages.begin() + new_len);
-            _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
+            prompt.assign(_formattedMessages.begin(), _formattedMessages.begin() + new_len);
         }
+        // Keep the prefetched assistant prefix in history for the next turn's KV reuse.
+        if (thinking >= 0) {
+            _response = thinking ? "<think>\n" : "<think>\n\n</think>\n\n";
+            prompt += _response;
+        }
+        _promptTokens = common_tokenize(llama_model_get_vocab(_model), prompt, true, true);
     }
 
     if (_promptTokens.empty()) throw std::runtime_error("empty prompt");

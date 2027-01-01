@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.takeWhile
  */
 internal fun Flow<String>.visibleDeltas(
   output: LlamaOutput,
+  onThinking: suspend (String) -> Unit = {},
   clock: () -> Long = System::nanoTime,
 ): Flow<String> =
   flow {
@@ -24,6 +25,11 @@ internal fun Flow<String>.visibleDeltas(
           val now = clock()
           val previous = lastUpdate
           if (previous == null || now - previous >= 32_000_000L) {
+            val reasoning = output.thinkingDelta()
+            if (reasoning.isNotEmpty()) {
+              onThinking(reasoning)
+              lastUpdate = now
+            }
             val delta = output.delta()
             if (delta.isNotEmpty()) {
               emit(delta)
@@ -32,6 +38,8 @@ internal fun Flow<String>.visibleDeltas(
           }
         }
       output.finish()
+      val reasoning = output.thinkingDelta()
+      if (reasoning.isNotEmpty()) onThinking(reasoning)
       val tail = output.delta()
       if (tail.isNotEmpty()) emit(tail)
     }

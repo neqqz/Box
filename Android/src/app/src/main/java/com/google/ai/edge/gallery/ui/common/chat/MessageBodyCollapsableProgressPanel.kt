@@ -58,6 +58,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.R
@@ -169,6 +172,16 @@ fun MessageBodyCollapsableProgressPanel(message: ChatMessageCollapsableProgressP
                 modifier = Modifier.padding(bottom = 2.dp),
               )
 
+              item.sourceUrl?.let { url ->
+                Text(
+                  text = buildAnnotatedString {
+                    withLink(LinkAnnotation.Url(url)) { append(url) }
+                  },
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.primary,
+                  maxLines = 2,
+                )
+              }
               // Description.
               if (item.description.isNotEmpty()) {
                 val density = LocalDensity.current

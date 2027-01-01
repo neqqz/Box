@@ -172,7 +172,7 @@ data class AllowedModel(
               defaultMaxToken = llmMaxToken,
               defaultMaxContextLength = llmMaxContextLength,
               accelerators = accelerators,
-              supportThinking = llmSupportThinking == true,
+              supportThinking = llmSupportThinking == true || supportsQwenThinking(downloadedFileName),
               supportSpeculativeDecoding = true,
             )
           })
@@ -209,7 +209,7 @@ data class AllowedModel(
       llmSupportAudio = llmSupportAudio == true,
       llmSupportTinyGarden = llmSupportTinyGarden == true,
       llmSupportMobileActions = llmSupportMobileActions == true,
-      llmSupportThinking = llmSupportThinking == true,
+      llmSupportThinking = llmSupportThinking == true || supportsQwenThinking(downloadedFileName),
       llmSupportSpeculativeDecoding = true,
       llmMaxToken = llmMaxToken,
       accelerators = accelerators,

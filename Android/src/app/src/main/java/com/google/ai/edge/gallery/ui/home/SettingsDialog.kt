@@ -1088,7 +1088,7 @@ private fun ChatVoicePrefsSection(context: Context) {
       Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
         Text("Web search", style = MaterialTheme.typography.titleSmall)
         Text(
-          "Allow the model to search DuckDuckGo and fetch web pages when up-to-date facts are needed.",
+          "Search automatically for factual questions or type /search followed by a query. Uses DuckDuckGo and Wikipedia.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

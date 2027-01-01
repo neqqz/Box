@@ -200,6 +200,9 @@ object LlamaCppModelHelper : LlmModelHelper {
 
         engine.generateResponse(
             query = input,
+            thinking = if (com.google.ai.edge.gallery.data.supportsQwenThinking(model.downloadFileName))
+                extraContext?.get("enable_thinking") == "true" else null,
+            onThinking = { resultListener("", false, it) },
             onToken = { partialResponse ->
                 resultListener(partialResponse, false, null)
             },

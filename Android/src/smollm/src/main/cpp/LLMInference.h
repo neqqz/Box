@@ -21,7 +21,7 @@ public:
     void resetConversation();
     float getResponseGenerationTime() const;
     int getContextSizeUsed() const;
-    void startCompletion(const char *query);
+    void startCompletion(const char *query, int thinking);
     std::string completionLoop();
     void stopCompletion();
     std::string benchModel(int pp, int tg, int pl, int nr);

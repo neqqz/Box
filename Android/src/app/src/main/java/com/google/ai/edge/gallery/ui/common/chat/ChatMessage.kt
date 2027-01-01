@@ -354,7 +354,7 @@ class ChatMessageWebView(
   }
 }
 
-data class ProgressPanelItem(val title: String, val description: String)
+data class ProgressPanelItem(val title: String, val description: String, val sourceUrl: String? = null)
 
 enum class LogMessageLevel {
   Info,

@@ -1257,7 +1257,8 @@ constructor(
     val llmSupportAudio = info.llmConfig.supportAudio
     val llmSupportTinyGarden = info.llmConfig.supportTinyGarden
     val llmSupportMobileActions = info.llmConfig.supportMobileActions
-    val llmSupportThinking = info.llmConfig.supportThinking
+    val llmSupportThinking = info.llmConfig.supportThinking ||
+      com.google.ai.edge.gallery.data.supportsQwenThinking(info.fileName)
     val llmSupportSpeculativeDecoding = true
     val configs: MutableList<Config> =
       createLlmChatConfigs(
