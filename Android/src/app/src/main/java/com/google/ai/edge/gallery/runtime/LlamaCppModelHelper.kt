@@ -93,12 +93,19 @@ object LlamaCppModelHelper : LlmModelHelper {
             android.system.Os.setenv("GGML_HEXAGON_NDEV", "0", true)
         }
         // Turnip is the default Vulkan driver for GPU runs; BOX_VK_DRIVER=system (vk_env.txt) switches back to Qualcomm's.
-        if (useGpu && nGpuLayers > 0 && System.getenv("BOX_VK_DRIVER") != "system") setupTurnipDriver(context, engine)
+        if (useGpu && nGpuLayers > 0 && System.getenv("BOX_VK_DRIVER") != "system") {
+            val driverError = setupTurnipDriver(context, engine)
+            if (driverError != null) {
+                engines.remove(model.name)
+                onDone(driverError)
+                return
+            }
+        }
         engine.loadBackends(context.applicationInfo.nativeLibraryDir, cpuOnly = nGpuLayers == 0)
         val gpuDevice = if (useGpu && nGpuLayers > 0) engine.getGpuDeviceInfo() else ""
         if (useGpu && nGpuLayers > 0 && gpuDevice.isBlank()) {
             engines.remove(model.name)
-            onDone("GPU selected, but no GPU device is available. Check the Vulkan driver.")
+            onDone("Vulkan reported no GPU after driver initialization. Check the ggml and Turnip entries in logcat.")
             return
         }
         Log.d(
@@ -246,26 +253,28 @@ private fun applyVulkanEnvOverrides(context: Context) {
 private const val TURNIP_SO = "libvulkan_freedreno.so"
 
 // Copies the bundled Turnip build into the app's private files dir and loads it through libadrenotools.
-// On failure it logs (tag "Turnip") and the system Vulkan driver is used instead.
-private fun setupTurnipDriver(context: Context, engine: LlamaCppEngine) {
-    try {
+// Report driver setup failures before probing Vulkan.
+private fun setupTurnipDriver(context: Context, engine: LlamaCppEngine): String? {
+    return try {
         val dir = java.io.File(context.filesDir, "turnip").apply { mkdirs() }
         val out = java.io.File(dir, TURNIP_SO)
-        val bundled = try { context.assets.open("turnip/$TURNIP_SO") } catch (_: java.io.FileNotFoundException) { null }
-        if (bundled == null) {
-            Log.w("Turnip", "no bundled Turnip driver in this build, using the system Vulkan driver")
-            return
+        context.assets.open("turnip/$TURNIP_SO").use { input ->
+            val tmp = java.io.File.createTempFile("turnip-", ".so", dir)
+            try {
+                tmp.outputStream().use { input.copyTo(it) }
+                check(tmp.setReadOnly()) { "Cannot mark Turnip library read-only" }
+                android.system.Os.rename(tmp.absolutePath, out.absolutePath)
+            } finally {
+                tmp.delete()
+            }
         }
-        bundled.use { input ->
-            val tmp = java.io.File(dir, "$TURNIP_SO.tmp")
-            tmp.outputStream().use { input.copyTo(it) }
-            if (!out.exists() || out.length() != tmp.length()) tmp.renameTo(out) else tmp.delete()
-        }
-        out.setReadOnly()
-        val err = engine.useCustomVulkanDriver(context.applicationInfo.nativeLibraryDir, dir.absolutePath + "/", TURNIP_SO)
-        if (err.isEmpty()) Log.w("Turnip", "using Turnip from ${out.absolutePath}")
-        else Log.e("Turnip", "Turnip not loaded ($err), using the system Vulkan driver")
+        val error = engine.useCustomVulkanDriver(context.applicationInfo.nativeLibraryDir, dir.absolutePath + "/", TURNIP_SO)
+        if (error.isEmpty()) {
+            Log.i("Turnip", "Loaded ${out.absolutePath}")
+            null
+        } else "Turnip initialization failed: $error"
     } catch (e: Exception) {
-        Log.e("Turnip", "Turnip setup failed, using the system Vulkan driver", e)
+        Log.e("Turnip", "Driver setup failed", e)
+        "Turnip setup failed: ${e.message ?: e.javaClass.simpleName}"
     }
 }
