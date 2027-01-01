@@ -23,7 +23,7 @@ protobufJavaLite = "4.37.1"
 litertlm = "0.10.0"
 commonmark = "1.0.0-alpha05"
 richtext = "1.0.0-alpha05"
-tensorflowLite = "2.16.1"
+liteRt = "1.4.2"
 cameraX = "1.7.0"
 netOpenidAppauth = "0.11.1"
 splashscreen = "1.2.0"
@@ -94,9 +94,9 @@ androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "w
 litertlm = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 commonmark = { group = "com.halilibo.compose-richtext", name = "richtext-commonmark", version.ref = "commonmark" }
 richtext = { group = "com.halilibo.compose-richtext", name = "richtext-ui-material3", version.ref = "richtext" }
-tflite = { group = "org.tensorflow", name = "tensorflow-lite", version.ref = "tensorflowLite" }
-tensorflowGpu = { group = "org.tensorflow", name = "tensorflow-lite-gpu", version.ref = "tensorflowLite" }
-tensorflowGpuApi = { group = "org.tensorflow", name = "tensorflow-lite-gpu-api", version.ref = "tensorflowLite" }
+tflite = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "liteRt" }
+tensorflowGpu = { group = "com.google.ai.edge.litert", name = "litert-gpu", version.ref = "liteRt" }
+tensorflowGpuApi = { group = "com.google.ai.edge.litert", name = "litert-gpu-api", version.ref = "liteRt" }
 camerax-core = { group = "androidx.camera", name = "camera-core", version.ref = "cameraX"}
 camerax-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "cameraX"}
 camerax-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "cameraX"}

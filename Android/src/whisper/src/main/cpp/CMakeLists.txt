@@ -20,6 +20,7 @@ set(GGML_OPENCL                OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE             OFF CACHE BOOL "" FORCE)
 
 add_subdirectory(${WHISPER_ROOT} whisper_build)
+include("${CMAKE_CURRENT_SOURCE_DIR}/reuse-encoder.cmake")
 
 add_library(whisper_jni SHARED WhisperInference.cpp)
 

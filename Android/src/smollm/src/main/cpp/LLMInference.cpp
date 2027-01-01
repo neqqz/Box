@@ -74,11 +74,12 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     if (enableSpeculativeDecoding) {
         _specParams = common_params_speculative{};
         _specParams.type = COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE;
-        _specParams.n_max = 6;
-        _specParams.n_min = 0;
-        _specParams.ngram_size_n = 8;
-        _specParams.ngram_size_m = 32;
-        _specParams.ngram_min_hits = 1;
+        _specParams.draft.n_max = 6;
+        _specParams.draft.n_min = 0;
+        _specParams.ngram_simple.size_n = 8;
+        // Upstream requires at least size_n candidates for a match.
+        _specParams.ngram_simple.size_m = _specParams.ngram_simple.size_n;
+        _specParams.ngram_simple.min_hits = 1;
         _spec = common_speculative_init(_specParams, _ctx);
         if (_spec) {
             LOGi("Self-speculative decoding (ngram-simple) initialized");
@@ -421,8 +422,12 @@ LLMInference::completionLoop() {
 
         bool drafted = false;
         if (!_isFirstToken && _spec != nullptr && !llama_model_is_recurrent(_model) &&
-            !llama_model_is_hybrid(_model) && _nCtxUsed + _specParams.n_max + 2 < (int)contextSize) {
+            !llama_model_is_hybrid(_model) && _nCtxUsed + _specParams.draft.n_max + 2 < (int)contextSize) {
             llama_tokens draft = common_speculative_draft(_spec, _specParams, _historyTokens, id_tgt);
+            // Verify only the tokens budgeted by the context guard above.
+            if (draft.size() > static_cast<size_t>(_specParams.draft.n_max)) {
+                draft.resize(_specParams.draft.n_max);
+            }
             if (!draft.empty()) {
                 llama_pos pos_base = llama_memory_seq_pos_max(llama_get_memory(_ctx), 0) + 1;
                 llama_batch v_batch = llama_batch_init(static_cast<int32_t>(1 + draft.size()), 0, 1);

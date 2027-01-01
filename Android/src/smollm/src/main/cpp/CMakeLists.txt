@@ -59,7 +59,7 @@ function(build_library target_name)
     )
     target_link_libraries(
             ${target_name}
-            android log llama common adrenotools
+            android log llama llama-common adrenotools
     )
     target_link_options(
             ${target_name}

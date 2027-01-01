@@ -22,7 +22,7 @@ android {
                 arguments += "-DCMAKE_BUILD_TYPE=Release"
                 arguments += "-DBUILD_SHARED_LIBS=ON"
                 arguments += "-DLLAMA_BUILD_COMMON=ON"
-                arguments += "-DLLAMA_CURL=OFF"
+                arguments += "-DLLAMA_OPENSSL=OFF"
                 arguments += "-DGGML_LLAMAFILE=OFF"
                 val vulkanHeadersDir = System.getenv("VULKAN_HEADERS_DIR")
                 val spirvHeadersDir = System.getenv("SPIRV_HEADERS_DIR")
