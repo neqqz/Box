@@ -87,15 +87,21 @@ class WhisperTask @Inject constructor() : CustomTask {
         onDone: (String) -> Unit,
     ) {
         coroutineScope.launch(Dispatchers.Default) {
-            val engine = WhisperEngine()
-            val modelPath = model.getPath(context)
-            val ok = engine.loadModel(modelPath)
-            if (ok) {
-                model.instance = engine
-                onDone("")
-            } else {
-                onDone("Failed to load Whisper model from $modelPath")
+            val engine = try {
+                WhisperEngine().also {
+                    check(it.loadModel(model.getPath(context))) { "Failed to load Whisper model" }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onDone(e.message ?: "Failed to load Whisper model")
+                return@launch
+            } catch (e: LinkageError) {
+                onDone("Whisper runtime unavailable")
+                return@launch
             }
+            model.instance = engine
+            onDone("")
         }
     }
 

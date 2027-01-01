@@ -17,12 +17,9 @@
 package com.google.ai.edge.gallery.ui.common.chat
 
 import android.Manifest
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.widget.Toast
 import android.graphics.Bitmap
 import android.graphics.Matrix
@@ -144,6 +141,9 @@ import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.MAX_AUDIO_CLIP_COUNT
 import com.google.ai.edge.gallery.data.MAX_IMAGE_COUNT
 import com.google.ai.edge.gallery.data.MAX_IMAGE_COUNT_AI_CORE
+import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.ui.additional.SenseVoiceEngine
+import com.google.ai.edge.gallery.ui.modelmanager.ModelInitializationStatusType
 import com.google.ai.edge.gallery.data.ModelDownloadStatusType
 import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.SAMPLE_RATE
@@ -159,6 +159,7 @@ import android.provider.OpenableColumns
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -279,18 +280,6 @@ fun MessageInputText(
       }
     }
 
-  val speechInputLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-      if (result.resultCode == Activity.RESULT_OK) {
-        val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-        val spoken = matches?.firstOrNull()?.trim().orEmpty()
-        if (spoken.isNotEmpty()) {
-          val updated = if (curMessage.isBlank()) spoken else "${curMessage.trimEnd()} $spoken"
-          onValueChanged(updated)
-        }
-      }
-    }
-
   val handleClickRecordAudioClip = {
     showAddContentMenu = false
     showAudioRecorder = true
@@ -300,55 +289,90 @@ fun MessageInputText(
   val whisperViewModel: WhisperViewModel = hiltViewModel()
   val whisperUiState by whisperViewModel.uiState.collectAsState()
 
-  LaunchedEffect(whisperUiState.transcript, whisperUiState.isTranscribing, whisperUiState.isRecording) {
+  var voiceModel by remember { mutableStateOf<Model?>(null) }
+  var waitingForVoice by remember { mutableStateOf(false) }
+  var voiceLoad by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+  fun resetVoice() {
+    voiceLoad?.cancel()
+    voiceLoad = null
+    waitingForVoice = false
+    voiceModel = null
+    whisperViewModel.cancelRecording()
+    onVoiceInputActiveChanged(false)
+  }
+
+  // Never start the microphone from a late model load after leaving the conversation.
+  DisposableEffect(lifecycleOwner, whisperViewModel) {
+    val observer = object : DefaultLifecycleObserver {
+      override fun onStop(owner: LifecycleOwner) = resetVoice()
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+      resetVoice()
+    }
+  }
+
+  LaunchedEffect(whisperUiState) {
+    val error = whisperUiState.errorMessage
     val spoken = whisperUiState.transcript.trim()
-    if (spoken.isNotEmpty() && !whisperUiState.isTranscribing && !whisperUiState.isRecording) {
-      whisperViewModel.clearTranscript()
-      onVoiceInputActiveChanged(false)
-      onSendMessage(listOf(ChatMessageText(content = spoken, side = ChatSide.USER)))
+    if (voiceModel != null && !waitingForVoice && (error != null || spoken.isNotEmpty())) {
+      resetVoice()
+      if (error != null) {
+        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+      } else {
+        onSendMessage(listOf(ChatMessageText(content = spoken, side = ChatSide.USER)))
+      }
     }
   }
 
   val startVoiceInputAction: () -> Unit = {
     onStopTts()
-    val whisperTask = modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER)
-    val loadedWhisper = whisperTask?.models?.firstOrNull { it.instance is WhisperEngine }
-    if (loadedWhisper != null) {
-      onVoiceInputActiveChanged(true)
-      whisperViewModel.startRecording()
-    } else if (showAudioPicker) {
-      handleClickRecordAudioClip()
+    val tasks = listOfNotNull(
+      modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER),
+      modelManagerViewModel.getTaskById(BuiltInTaskId.SENSE_VOICE),
+    )
+    val candidates = tasks.flatMap { task -> task.models.map { task to it } }
+    val loaded = candidates.firstOrNull { (_, model) ->
+      model.instance is WhisperEngine || model.instance is SenseVoiceEngine
+    }
+    val selected = loaded ?: candidates.firstOrNull { (_, model) ->
+      modelManagerUiState.modelDownloadStatus[model.name]?.status == ModelDownloadStatusType.SUCCEEDED
+    }
+    if (selected == null) {
+      Toast.makeText(
+        context,
+        "Open the Voice tab and download a Whisper or SenseVoice model to use the mic.",
+        Toast.LENGTH_LONG,
+      ).show()
     } else {
-      val downloadedWhisper =
-        whisperTask?.models?.firstOrNull { model ->
-          modelManagerUiState.modelDownloadStatus[model.name]?.status ==
-            ModelDownloadStatusType.SUCCEEDED && model.instance == null
-        }
-      if (downloadedWhisper != null) {
-        Toast.makeText(context, "Loading voice model…", Toast.LENGTH_SHORT).show()
-        modelManagerViewModel.initializeModel(
-          context = context,
-          task = whisperTask,
-          model = downloadedWhisper,
-        )
-      } else if (SpeechRecognizer.isRecognitionAvailable(context)) {
-        val intent =
-          Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-              RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-              RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-            )
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-          }
-        speechInputLauncher.launch(intent)
+      val (task, model) = selected
+      voiceModel = model
+      onVoiceInputActiveChanged(true)
+      if (loaded != null) {
+        whisperViewModel.startRecording(model)
       } else {
-        Toast.makeText(
-            context,
-            "Open the Voice tab and download a Whisper or SenseVoice model to use the mic.",
-            Toast.LENGTH_LONG,
-          )
-          .show()
+        waitingForVoice = true
+        Toast.makeText(context, "Loading voice model…", Toast.LENGTH_SHORT).show()
+        voiceLoad = scope.launch {
+          val states = modelManagerViewModel.uiState
+          val previous = states.value.modelInitializationStatus[model.name]
+          modelManagerViewModel.initializeModel(context = context, task = task, model = model)
+          // Wait for this load, ignoring the previous attempt's error during a retry.
+          states.first { state ->
+            val current = state.modelInitializationStatus[model.name]
+            current?.status == ModelInitializationStatusType.INITIALIZED ||
+              (current !== previous && current?.status == ModelInitializationStatusType.ERROR)
+          }
+          waitingForVoice = false
+          if (model.instance is WhisperEngine || model.instance is SenseVoiceEngine) {
+            whisperViewModel.startRecording(model)
+          } else {
+            resetVoice()
+            Toast.makeText(context, "Failed to load voice model.", Toast.LENGTH_SHORT).show()
+          }
+        }
       }
     }
   }
@@ -356,7 +380,7 @@ fun MessageInputText(
   val voiceInputPermissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
       permissionGranted ->
-      if (permissionGranted) {
+      if (permissionGranted && lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
         startVoiceInputAction()
       }
     }
@@ -757,7 +781,7 @@ fun MessageInputText(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                   ) {
                     // Mic (voice input / dictation).
-                    val micActive = voiceInputActive || whisperUiState.isRecording
+                    val micActive = voiceModel != null || voiceInputActive || whisperUiState.isRecording
                     val micTint by animateColorAsState(
                       targetValue =
                         if (micActive) MaterialTheme.colorScheme.error
@@ -767,17 +791,15 @@ fun MessageInputText(
                     )
                     IconButton(
                       modifier = Modifier.size(36.dp),
-                      enabled = !inProgress && !isResettingSession,
+                      enabled = !whisperUiState.isTranscribing &&
+                        (micActive || (!inProgress && !isResettingSession && !modelInitializing)),
                       onClick = {
                         if (micActive) {
-                          onStopTts()
-                          val whisperTask = modelManagerViewModel.getTaskById(BuiltInTaskId.WHISPER)
-                          val loadedWhisper =
-                            whisperTask?.models?.firstOrNull { it.instance is WhisperEngine }
-                          if (whisperUiState.isRecording && loadedWhisper != null) {
-                            whisperViewModel.stopRecordingAndTranscribe(loadedWhisper)
+                          val current = voiceModel
+                          if (whisperUiState.isRecording && current != null) {
+                            whisperViewModel.stopRecordingAndTranscribe(current)
                           } else {
-                            onVoiceInputActiveChanged(false)
+                            resetVoice()
                           }
                         } else {
                           when (PackageManager.PERMISSION_GRANTED) {
@@ -797,7 +819,11 @@ fun MessageInputText(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier,
                       ) {
-                        Icon(
+                        if (waitingForVoice || whisperUiState.isTranscribing) {
+                          androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp), strokeWidth = 2.dp,
+                          )
+                        } else Icon(
                           Icons.Rounded.Mic,
                           contentDescription = "Voice input toggle",
                           tint = micTint,
@@ -904,7 +930,7 @@ fun MessageInputText(
                   // Send button.
                   else {
                     val canSend =
-                      !inProgress &&
+                      !micActive && !inProgress &&
                         !isResettingSession &&
                         (curMessage.isNotEmpty() || pickedAudioClips.isNotEmpty() || pendingDocument != null)
                     IconButton(
