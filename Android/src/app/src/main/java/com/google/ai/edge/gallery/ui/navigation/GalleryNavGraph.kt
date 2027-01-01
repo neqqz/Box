@@ -199,7 +199,9 @@ fun GalleryNavHost(
           enableAnimation = enableHomeScreenAnimation,
           navigateToTaskScreen = { task ->
             pickedTask = task
-            if ((task.id == BuiltInTaskId.GEMINI_NANO || task.id == BuiltInTaskId.BACKGROUND_REMOVAL) &&
+            if ((task.id == BuiltInTaskId.GEMINI_NANO ||
+                  task.id == BuiltInTaskId.BACKGROUND_REMOVAL ||
+                  task.id == BuiltInTaskId.MIGAN) &&
                 task.models.isNotEmpty()) {
               val model = task.models.first()
               modelManagerViewModel.selectModel(model = model)
@@ -621,6 +623,8 @@ private fun CustomTaskScreen(
             if (modelInitializationStatus?.status != ModelInitializationStatusType.ERROR) {
               key(task.id, selectedModel.name) {
                 ModelStartup(
+                  waitForFirstWave = task.id != BuiltInTaskId.BACKGROUND_REMOVAL &&
+                    task.id != BuiltInTaskId.MIGAN,
                   ready = modelManagerUiState.isModelInitialized(selectedModel) &&
                     selectedModel.instance != null,
                 ) {

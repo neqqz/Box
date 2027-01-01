@@ -9,6 +9,20 @@ import org.junit.Test
 
 class ImageModelTest {
   @Test
+  fun editorOutputIsPopulatedBeforeFirstPhoto() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    for (asset in listOf("bgremoval_models/u2net_fp16.tflite", "migan_models/migan_fp16.tflite")) {
+      ImageModel(context, asset).use { model ->
+        model.run {
+          val output = model.outputBuffer.asFloatBuffer()
+          assertTrue(asset, (0 until output.limit()).any { output.get(it) != 0f })
+          assertTrue(asset, (0 until output.limit()).all { output.get(it).isFinite() })
+        }
+      }
+    }
+  }
+
+  @Test
   fun backgroundRemovalReusesInterpreterUntilRelease() = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val model = ImageModel(context, "bgremoval_models/u2net_fp16.tflite")

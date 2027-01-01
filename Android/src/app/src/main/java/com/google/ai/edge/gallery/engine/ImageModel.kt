@@ -32,6 +32,18 @@ class ImageModel(context: Context, val asset: String) : AutoCloseable {
   private val worker =
     Executors.newSingleThreadExecutor { Thread(it, "Box-image") }.asCoroutineDispatcher()
 
+  // Fixed tensor sizes. All users access these buffers inside run on the same worker.
+  internal val inputBuffer by lazy {
+    ByteBuffer.allocateDirect(interpreter.getInputTensor(0).numBytes())
+      .order(ByteOrder.nativeOrder())
+  }
+  internal val outputBuffer by lazy {
+    ByteBuffer.allocateDirect(interpreter.getOutputTensor(0).numBytes())
+      .order(ByteOrder.nativeOrder())
+  }
+
+  @Volatile private var released = false
+
   init {
     // Map uncompressed APK assets so large weights do not need a second heap copy.
     buffer =
@@ -51,13 +63,41 @@ class ImageModel(context: Context, val asset: String) : AutoCloseable {
       }
     try {
       runBlocking(worker) {
-        val tryGpu = asset.startsWith("migan_models/") || asset.startsWith("bgremoval_models/")
-        if (!tryGpu || !initializeGpu()) interpreter = createInterpreter(null)
+        val warmEditor = asset.startsWith("migan_models/") || asset.startsWith("bgremoval_models/")
+        if (!warmEditor || !initializeGpu()) interpreter = createInterpreter(null)
+        if (warmEditor) {
+          try {
+            // Complete first invocation (including GPU compilation or CPU fallback) before
+            // ModelManager publishes the editor. Reuse these same buffers for the first photo.
+            warmUpEditor()
+          } catch (failure: Throwable) {
+            releaseSession()
+            throw failure
+          }
+        }
       }
     } catch (failure: Throwable) {
       worker.close()
       throw failure
     }
+  }
+
+  private fun warmUpEditor() {
+    // Direct buffers start zeroed. Use neutral RGB and a centered MI-GAN keep mask.
+    if (asset.startsWith("migan_models/")) {
+      val planes = inputBuffer.asFloatBuffer()
+      val side = interpreter.getInputTensor(0).shape().last()
+      for (y in 0 until side) {
+        for (x in 0 until side) {
+          val hole = x in side / 4 until 3 * side / 4 && y in side / 4 until 3 * side / 4
+          planes.put(if (hole) -0.5f else 0.5f)
+        }
+      }
+    }
+    predict()
+    inputBuffer.clear()
+    outputBuffer.clear()
+    Log.d("ImageModel", "Warmed $asset with ${if (gpu == null) "CPU" else "GPU delegate"}")
   }
 
   private fun createInterpreter(delegate: GpuDelegate?): Interpreter {
@@ -98,18 +138,6 @@ class ImageModel(context: Context, val asset: String) : AutoCloseable {
     }
   }
 
-  // Fixed tensor sizes. All users access these buffers inside run on the same worker.
-  internal val inputBuffer by lazy {
-    ByteBuffer.allocateDirect(interpreter.getInputTensor(0).numBytes())
-      .order(ByteOrder.nativeOrder())
-  }
-  internal val outputBuffer by lazy {
-    ByteBuffer.allocateDirect(interpreter.getOutputTensor(0).numBytes())
-      .order(ByteOrder.nativeOrder())
-  }
-
-  @Volatile private var released = false
-
   suspend fun <T> run(block: (Interpreter) -> T): T {
     check(!released) { "Image model has been released" }
     return withContext(worker) {
@@ -138,18 +166,20 @@ class ImageModel(context: Context, val asset: String) : AutoCloseable {
     }
   }
 
+  private fun releaseSession() {
+    try {
+      interpreter.close()
+    } finally {
+      gpu?.close()
+    }
+  }
+
   @Synchronized
   override fun close() {
     if (released) return
     released = true
     try {
-      runBlocking(worker) {
-        try {
-          interpreter.close()
-        } finally {
-          gpu?.close()
-        }
-      }
+      runBlocking(worker) { releaseSession() }
     } finally {
       worker.close()
     }

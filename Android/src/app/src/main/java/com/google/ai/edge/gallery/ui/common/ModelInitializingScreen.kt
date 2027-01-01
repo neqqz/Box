@@ -56,8 +56,12 @@ private const val FIRST_WAVE_MS = DOT_DURATION_MS + (DOT_COUNT - 1) * DOT_STAGGE
 
 /** Run the first wave alongside initialization. A warm model can open immediately. */
 @Composable
-internal fun ModelStartup(ready: Boolean, content: @Composable () -> Unit) {
-  var firstWaveComplete by remember { mutableStateOf(ready) }
+internal fun ModelStartup(
+  ready: Boolean,
+  waitForFirstWave: Boolean = true,
+  content: @Composable () -> Unit,
+) {
+  var firstWaveComplete by remember { mutableStateOf(ready || !waitForFirstWave) }
   LaunchedEffect(Unit) {
     if (!firstWaveComplete) {
       withFrameNanos {}
