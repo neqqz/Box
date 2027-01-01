@@ -28,14 +28,12 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.tensorflow.lite.Interpreter
+import com.google.ai.edge.gallery.engine.ImageModel
 
 private fun simpleModel(name: String, info: String, sizeBytes: Long = 0L): Model = Model(
   name = name,
@@ -372,8 +370,7 @@ class DewarpTask @Inject constructor() : CustomTask {
           onDone("DewarpNet model file not found: ${file.absolutePath}")
           return@launch
         }
-        val interp = Interpreter(file, Interpreter.Options().apply { numThreads = 4 })
-        model.instance = interp
+        model.instance = ImageModel(context, file)
         onDone("")
       } catch (t: Throwable) {
         onDone(t.message ?: "Failed to load DewarpNet model")
@@ -381,14 +378,15 @@ class DewarpTask @Inject constructor() : CustomTask {
     }
   }
   override fun cleanUpModelFn(context: Context, coroutineScope: CoroutineScope, model: Model, onDone: () -> Unit) {
-    (model.instance as? Interpreter)?.close()
+    (model.instance as? ImageModel)?.close()
     model.instance = null
     onDone()
   }
   @Composable override fun MainScreen(data: Any) {
     val selectedModel = (data as CustomTaskData).modelManagerViewModel.uiState.value.selectedModel
-    ImageProcessingScreen("Flatten Document", "Flattened") { ctx, bmp ->
-      val out = runDewarpNet(selectedModel.instance as? Interpreter, ctx, selectedModel, bmp)
+    ImageProcessingScreen("Flatten Document", "Flattened") { _, bmp ->
+      val session = checkNotNull(selectedModel.instance as? ImageModel) { "DewarpNet is not ready" }
+      val out = runDewarpNet(session, bmp)
       out to "Document flattened (${out.width}×${out.height})."
     }
   }
@@ -698,19 +696,8 @@ internal object AdditionalTasksModule {
   @Provides @IntoSet fun provideSupertonic(): CustomTask = SupertonicTask()
 }
 
-private suspend fun runDewarpNet(
-  cachedInterp: Interpreter?,
-  context: Context,
-  model: Model,
-  bitmap: Bitmap,
-): Bitmap = withContext(Dispatchers.Default) {
-  var ownedInterp: Interpreter? = null
-  val interp = cachedInterp ?: run {
-    val file = File(model.getPath(context))
-    require(file.exists()) { "DewarpNet model not found. Download it first." }
-    Interpreter(file, Interpreter.Options().apply { numThreads = 4 }).also { ownedInterp = it }
-  }
-  try {
+private suspend fun runDewarpNet(model: ImageModel, bitmap: Bitmap): Bitmap =
+  model.run { interp ->
     val inShape = interp.getInputTensor(0).shape()
     val inIsNchw = inShape.size == 4 && inShape[1] == 3 && inShape[3] != 3
     val inH = if (inIsNchw) inShape[2].coerceAtLeast(1) else inShape.getOrElse(1) { 128 }.coerceAtLeast(1)
@@ -724,22 +711,17 @@ private suspend fun runDewarpNet(
     val pixels = IntArray(inW * inH)
     scaled.getPixels(pixels, 0, inW, 0, 0, inW, inH)
 
-    val inputBuffer = ByteBuffer.allocateDirect(4 * 3 * inH * inW).order(ByteOrder.nativeOrder())
-    if (inIsNchw) {
-      for (c in 0 until 3) {
-        val shift = (2 - c) * 8
-        for (i in pixels.indices) {
-          inputBuffer.putFloat(((pixels[i] shr shift) and 0xFF) / 255f)
-        }
-      }
-    } else {
-      for (p in pixels) {
-        inputBuffer.putFloat(((p shr 16) and 0xFF) / 255f)
-        inputBuffer.putFloat(((p shr 8) and 0xFF) / 255f)
-        inputBuffer.putFloat((p and 0xFF) / 255f)
-      }
+    if (scaled !== bitmap) scaled.recycle()
+    val values = model.staging
+    for (i in pixels.indices) {
+      val p = pixels[i]
+      val index = if (inIsNchw) i else i * 3
+      val stride = if (inIsNchw) pixels.size else 1
+      values[index] = ((p shr 16) and 255) / 255f
+      values[index + stride] = ((p shr 8) and 255) / 255f
+      values[index + 2 * stride] = (p and 255) / 255f
     }
-    inputBuffer.rewind()
+    model.predictStaged()
 
     val outShape = interp.getOutputTensor(0).shape()
     val outIsNchw = outShape.size == 4 && (outShape[1] == 2 || outShape[1] == 3) && outShape[3] > 3
@@ -748,13 +730,7 @@ private suspend fun runDewarpNet(
     val outW = if (outIsNchw) outShape[3] else outShape.getOrElse(2) { inW }
 
     val outCount = outC * outH * outW
-    val outputBuffer = ByteBuffer.allocateDirect(4 * outCount).order(ByteOrder.nativeOrder())
-    interp.run(inputBuffer, outputBuffer)
-    outputBuffer.rewind()
-
-    val outFloats = FloatArray(outCount)
-    outputBuffer.asFloatBuffer().get(outFloats)
-
+    val outFloats = model.staging
     val planeSize = outH * outW
     fun readVal(y: Int, x: Int, c: Int): Float =
       if (outIsNchw) outFloats[c * planeSize + y * outW + x]
@@ -763,7 +739,7 @@ private suspend fun runDewarpNet(
     val result = if (outC == 2) {
       // Backward-mapping flow grid: sample from the original full-resolution bitmap.
       var minCoord = Float.MAX_VALUE
-      for (v in outFloats) if (v < minCoord) minCoord = v
+      for (i in 0 until outCount) if (outFloats[i] < minCoord) minCoord = outFloats[i]
       val isNegOneToOne = minCoord < -0.1f
 
       val srcW = bitmap.width
@@ -788,7 +764,8 @@ private suspend fun runDewarpNet(
       // Direct RGB output.
       var minVal = Float.MAX_VALUE
       var maxVal = -Float.MAX_VALUE
-      for (v in outFloats) {
+      for (i in 0 until outCount) {
+        val v = outFloats[i]
         if (v < minVal) minVal = v
         if (v > maxVal) maxVal = v
       }
@@ -820,10 +797,7 @@ private suspend fun runDewarpNet(
     } else {
       result
     }
-  } finally {
-    ownedInterp?.close()
   }
-}
 
 private fun sampleBilinear(pixels: IntArray, w: Int, h: Int, fx: Float, fy: Float): Int {
   val x0 = fx.toInt().coerceIn(0, w - 1)

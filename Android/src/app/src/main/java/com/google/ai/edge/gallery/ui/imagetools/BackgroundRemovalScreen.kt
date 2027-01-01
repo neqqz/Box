@@ -105,7 +105,7 @@ fun BackgroundRemovalScreen(model: ImageModel) {
       scope.launch {
         isProcessing = true
         try {
-          sourceBitmap = decodeToolImage(context, uri)
+          sourceBitmap = decodeToolImage(context, uri, maxSide = 2048)
           resultBitmap = null
         } catch (e: CancellationException) {
           throw e
@@ -397,20 +397,27 @@ private suspend fun shareCutoutBitmap(context: Context, bmp: Bitmap) {
 private fun trimTransparent(bmp: Bitmap): Bitmap {
   val w = bmp.width
   val h = bmp.height
-  val px = IntArray(w * h)
-  bmp.getPixels(px, 0, w, 0, 0, w, h)
+  // Scan strips instead of making a second full-resolution copy of the cutout.
+  val rows = minOf(h, 64)
+  val px = IntArray(w * rows)
   var minX = w
   var minY = h
   var maxX = -1
   var maxY = -1
-  for (y in 0 until h) {
-    for (x in 0 until w) {
-      if ((px[y * w + x] ushr 24) != 0) {
-        if (x < minX) minX = x
-        if (x > maxX) maxX = x
-        if (y < minY) minY = y
-        if (y > maxY) maxY = y
-      }
+  for (start in 0 until h step rows) {
+    val count = minOf(rows, h - start)
+    bmp.getPixels(px, 0, w, 0, start, w, count)
+    for (row in 0 until count) {
+      val base = row * w
+      var left = 0
+      while (left < w && px[base + left] ushr 24 == 0) left++
+      if (left == w) continue
+      var right = w - 1
+      while (right > left && px[base + right] ushr 24 == 0) right--
+      minX = minOf(minX, left)
+      maxX = maxOf(maxX, right)
+      minY = minOf(minY, start + row)
+      maxY = start + row
     }
   }
   if (maxX < 0) return bmp

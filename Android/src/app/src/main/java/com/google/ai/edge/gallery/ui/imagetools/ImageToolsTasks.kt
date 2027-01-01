@@ -100,10 +100,25 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-internal suspend fun decodeToolImage(context: Context, uri: android.net.Uri, erase: Boolean = false): Bitmap =
+internal suspend fun decodeToolImage(
+  context: Context,
+  uri: android.net.Uri,
+  erase: Boolean = false,
+  maxSide: Int = Int.MAX_VALUE,
+): Bitmap =
   withContext(Dispatchers.IO) {
     val source = ImageDecoder.createSource(context.contentResolver, uri)
-    val decoded = ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+    val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+      val w = info.size.width
+      val h = info.size.height
+      if (erase) {
+        // Decode close to the 512px editor size, preserving the center crop.
+        val sample = minOf(w, h) / 1024
+        if (sample > 1) decoder.setTargetSampleSize(sample)
+      } else if (maxOf(w, h) > maxSide) {
+        val scale = maxSide.toFloat() / maxOf(w, h)
+        decoder.setTargetSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
+      }
       decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
       decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
     }

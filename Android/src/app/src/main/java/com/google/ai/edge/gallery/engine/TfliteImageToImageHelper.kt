@@ -2,8 +2,6 @@ package com.google.ai.edge.gallery.engine
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.tensorflow.lite.Interpreter
@@ -32,16 +30,15 @@ object TfliteImageToImageHelper {
       val source = Bitmap.createScaledBitmap(bitmap, width, height, true)
       val small = factor == 4 && width <= w && height <= h
       val work = if (small) Bitmap.createScaledBitmap(source, w, h, true) else source
-      val result = Bitmap.createBitmap(width * factor, height * factor, Bitmap.Config.ARGB_8888)
+      val result =
+        if (small) null
+        else Bitmap.createBitmap(width * factor, height * factor, Bitmap.Config.ARGB_8888)
       val pixels = IntArray(w * h)
       val colors = IntArray(outW * outH)
-      val buffer = ByteBuffer.allocateDirect(input.numBytes()).order(ByteOrder.nativeOrder())
-      val floats = buffer.asFloatBuffer()
-      val prediction = ByteBuffer.allocateDirect(output.numBytes()).order(ByteOrder.nativeOrder())
-      val rgb = prediction.asFloatBuffer()
+      val floats = model.staging
       fun channel(i: Int, c: Int): Int {
         val index = if (outPlanar) c * colors.size + i else i * 3 + c
-        return (rgb.get(index).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+        return (floats[index].coerceIn(0f, 1f) * 255f + 0.5f).toInt()
       }
 
       val margin = w / 16
@@ -56,42 +53,53 @@ object TfliteImageToImageHelper {
           for (i in pixels.indices) {
             for (c in 0..2) {
               val index = if (planar) c * pixels.size + i else i * 3 + c
-              floats.put(index, ((pixels[i] shr (16 - 8 * c)) and 255) / 255f)
+              floats[index] = ((pixels[i] shr (16 - 8 * c)) and 255) / 255f
             }
           }
-          buffer.rewind()
-          prediction.rewind()
-          interp.run(buffer, prediction)
-          for (i in colors.indices) {
-            colors[i] = Color.rgb(channel(i, 0), channel(i, 1), channel(i, 2))
-          }
+          model.predictStaged()
           if (small) {
+            for (i in colors.indices) {
+              colors[i] = Color.rgb(channel(i, 0), channel(i, 1), channel(i, 2))
+            }
             val tile = Bitmap.createBitmap(colors, outW, outH, Bitmap.Config.ARGB_8888)
-            return@run Bitmap.createScaledBitmap(tile, result.width, result.height, true)
+            return@run Bitmap.createScaledBitmap(tile, width * factor, height * factor, true)
           }
           val left = if (x == 0) 0 else margin
           val top = if (y == 0) 0 else margin
           val right = if (x + w >= width) readW else w - margin
           val bottom = if (y + h >= height) readH else h - margin
-          result.setPixels(
-            colors,
-            (top * outW + left) * factor,
-            outW,
-            (x + left) * factor,
-            (y + top) * factor,
-            (right - left) * factor,
-            (bottom - top) * factor,
-          )
+          // Convert only the valid interior. Overlap and zero padding are discarded.
+          for (row in top * factor until bottom * factor) {
+            val base = row * outW
+            for (i in base + left * factor until base + right * factor) {
+              colors[i] = Color.rgb(channel(i, 0), channel(i, 1), channel(i, 2))
+            }
+          }
+          checkNotNull(result)
+            .setPixels(
+              colors,
+              (top * outW + left) * factor,
+              outW,
+              (x + left) * factor,
+              (y + top) * factor,
+              (right - left) * factor,
+              (bottom - top) * factor,
+            )
         }
       }
-      result
+      checkNotNull(result)
     }
   }
 
   suspend fun inpaint(model: ImageModel, bitmap: Bitmap, mask: Bitmap): Bitmap =
     model.run { runMigan(model, it, bitmap, mask) }
 
-  private fun runMigan(model: ImageModel, interp: Interpreter, bitmap: Bitmap, mask: Bitmap): Bitmap {
+  private fun runMigan(
+    model: ImageModel,
+    interp: Interpreter,
+    bitmap: Bitmap,
+    mask: Bitmap,
+  ): Bitmap {
     val size = 512
     val area = size * size
     require(mask.width == bitmap.width && mask.height == bitmap.height)
@@ -99,11 +107,12 @@ object TfliteImageToImageHelper {
     require(interp.getOutputTensor(0).shape().contentEquals(intArrayOf(1, 3, size, size)))
 
     fun pixels(source: Bitmap): IntArray {
-      val scaled = if (source.width == size && source.height == size) {
-        source
-      } else {
-        Bitmap.createScaledBitmap(source, size, size, true)
-      }
+      val scaled =
+        if (source.width == size && source.height == size) {
+          source
+        } else {
+          Bitmap.createScaledBitmap(source, size, size, true)
+        }
       return IntArray(area).also {
         scaled.getPixels(it, 0, size, 0, 0, size, size)
         if (scaled !== source) scaled.recycle()
@@ -113,7 +122,7 @@ object TfliteImageToImageHelper {
     val strokes = pixels(mask)
     // MI-GAN expects NCHW: centered keep mask, then three masked RGB planes.
     // Bulk FloatArray copy avoids ~1.8M per-element direct ByteBuffer JNI calls.
-    val inputFloats = FloatArray(4 * area)
+    val inputFloats = model.staging
     for (i in image.indices) {
       val px = image[i]
       val keep = if ((strokes[i] ushr 24) >= 128) 0f else 1f
@@ -122,14 +131,8 @@ object TfliteImageToImageHelper {
       inputFloats[2 * area + i] = (((px shr 8) and 0xFF) / 127.5f - 1f) * keep
       inputFloats[3 * area + i] = ((px and 0xFF) / 127.5f - 1f) * keep
     }
-    val input = model.inputBuffer
-    input.rewind()
-    input.asFloatBuffer().put(inputFloats)
-    val output = model.outputBuffer
-    model.predict()
-    output.rewind()
-    val outputFloats = FloatArray(3 * area)
-    output.asFloatBuffer().get(outputFloats)
+    model.predictStaged()
+    val outputFloats = model.staging
     fun channel(index: Int) = ((outputFloats[index] + 1f) * 127.5f).toInt().coerceIn(0, 255)
     for (i in image.indices) {
       image[i] = Color.rgb(channel(i), channel(area + i), channel(2 * area + i))

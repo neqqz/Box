@@ -6,7 +6,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
@@ -196,29 +195,16 @@ class LlamaCppEngine {
                     isGenerating = true
                     lastTokensPerSecond = -1f
                     val output = LlamaOutput()
-                    var lastUpdate = 0L
+                    var first = true
                     val started = System.nanoTime()
-                    suspend fun publish() {
-                        val delta = output.delta()
-                        if (delta.isEmpty()) return
-                        if (lastUpdate == 0L) {
-                            android.util.Log.d("LlamaCppEngine", "First visible text: ${(System.nanoTime() - started) / 1_000_000} ms")
-                        }
-                        lastUpdate = System.nanoTime()
-                        withContext(Dispatchers.Main) { onToken(delta) }
-                    }
                     val duration = measureTime {
-                        instance.getResponseAsFlow(query)
-                            .takeWhile { piece ->
-                                output.append(piece)
-                                !output.stopped
+                        instance.getResponseAsFlow(query).visibleDeltas(output).collect { delta ->
+                            if (first) {
+                                android.util.Log.d("LlamaCppEngine", "First visible text: ${(System.nanoTime() - started) / 1_000_000} ms")
+                                first = false
                             }
-                            .collect {
-                                // Deliver the first visible text immediately. Coalesce only fast bursts.
-                                if (lastUpdate == 0L || System.nanoTime() - lastUpdate >= 32_000_000L) publish()
-                            }
-                        output.finish()
-                        publish()
+                            withContext(Dispatchers.Main) { onToken(delta) }
+                        }
                     }
                     val finalResponse = output.response().ifBlank { "(No visible content produced)" }
 

@@ -2,6 +2,7 @@ package com.google.ai.edge.gallery.engine
 
 import android.content.Context
 import android.util.Log
+import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -15,7 +16,12 @@ import org.tensorflow.lite.gpu.CompatibilityList
 import org.tensorflow.lite.gpu.GpuDelegate
 
 /** Constructed by ModelManager on its worker thread before publishing INITIALIZED. */
-class ImageModel(context: Context, val asset: String) : AutoCloseable {
+class ImageModel private constructor(context: Context, val asset: String, file: File?) :
+  AutoCloseable {
+  constructor(context: Context, asset: String) : this(context, asset, null)
+
+  constructor(context: Context, file: File) : this(context, file.name, file)
+
   private lateinit var interpreter: Interpreter
   private var gpu: GpuDelegate? = null
   private val buffer: ByteBuffer
@@ -32,14 +38,25 @@ class ImageModel(context: Context, val asset: String) : AutoCloseable {
   private val worker =
     Executors.newSingleThreadExecutor { Thread(it, "Box-image") }.asCoroutineDispatcher()
 
-  // Fixed tensor sizes. All users access these buffers inside run on the same worker.
-  internal val inputBuffer by lazy {
-    ByteBuffer.allocateDirect(interpreter.getInputTensor(0).numBytes())
-      .order(ByteOrder.nativeOrder())
+  private val tensors by lazy {
+    ImageTensorBuffers(
+      interpreter.getInputTensor(0).numBytes(),
+      interpreter.getOutputTensor(0).numBytes(),
+    )
   }
-  internal val outputBuffer by lazy {
-    ByteBuffer.allocateDirect(interpreter.getOutputTensor(0).numBytes())
-      .order(ByteOrder.nativeOrder())
+  internal val inputBuffer
+    get() = tensors.input
+
+  internal val outputBuffer
+    get() = tensors.output
+
+  internal val staging
+    get() = tensors.staging
+
+  internal fun predictStaged() {
+    tensors.writeInput()
+    predict()
+    tensors.readOutput()
   }
 
   @Volatile private var released = false
@@ -47,24 +64,34 @@ class ImageModel(context: Context, val asset: String) : AutoCloseable {
   init {
     // Map uncompressed APK assets so large weights do not need a second heap copy.
     buffer =
-      try {
-        context.assets.openFd(asset).use { fd ->
-          fd.createInputStream().use { stream ->
-            // Touch the mapped weights on the initialization worker, before the first action.
-            stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length).load()
+      if (file != null) {
+        file.inputStream().channel.use { channel ->
+          channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size()).load()
+        }
+      } else
+        try {
+          context.assets.openFd(asset).use { fd ->
+            fd.createInputStream().use { stream ->
+              // Touch the mapped weights on the initialization worker, before the first action.
+              stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length).load()
+            }
+          }
+        } catch (_: IOException) {
+          val bytes = context.assets.open(asset).use { it.readBytes() }
+          ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).apply {
+            put(bytes)
+            rewind()
           }
         }
-      } catch (_: IOException) {
-        val bytes = context.assets.open(asset).use { it.readBytes() }
-        ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).apply {
-          put(bytes)
-          rewind()
-        }
-      }
     try {
       runBlocking(worker) {
         val warmEditor = asset.startsWith("migan_models/") || asset.startsWith("bgremoval_models/")
-        if (!warmEditor || !initializeGpu()) interpreter = createInterpreter(null)
+        val tryGpu =
+          warmEditor ||
+            file != null ||
+            asset.startsWith("restore_models/") ||
+            asset.startsWith("upscale_models/")
+        if (!tryGpu || !initializeGpu()) interpreter = createInterpreter(null)
         if (warmEditor) {
           try {
             // Complete first invocation (including GPU compilation or CPU fallback) before
@@ -83,18 +110,16 @@ class ImageModel(context: Context, val asset: String) : AutoCloseable {
   }
 
   private fun warmUpEditor() {
-    // Direct buffers start zeroed. Use neutral RGB and a centered MI-GAN keep mask.
+    // The staging array starts zeroed. Use neutral RGB and a centered MI-GAN keep mask.
     if (asset.startsWith("migan_models/")) {
-      val planes = inputBuffer.asFloatBuffer()
       val side = interpreter.getInputTensor(0).shape().last()
-      for (y in 0 until side) {
-        for (x in 0 until side) {
-          val hole = x in side / 4 until 3 * side / 4 && y in side / 4 until 3 * side / 4
-          planes.put(if (hole) -0.5f else 0.5f)
-        }
+      val planes = staging
+      planes.fill(0.5f, 0, side * side)
+      for (y in side / 4 until 3 * side / 4) {
+        planes.fill(-0.5f, y * side + side / 4, y * side + 3 * side / 4)
       }
     }
-    predict()
+    predictStaged()
     inputBuffer.clear()
     outputBuffer.clear()
     Log.d("ImageModel", "Warmed $asset with ${if (gpu == null) "CPU" else "GPU delegate"}")
@@ -147,7 +172,7 @@ class ImageModel(context: Context, val asset: String) : AutoCloseable {
   }
 
   // Retry only inference, never the caller's bitmap processing or other side effects.
-  internal fun predict() {
+  private fun predict() {
     val input = inputBuffer.apply { rewind() }
     val output = outputBuffer.apply { rewind() }
     try {

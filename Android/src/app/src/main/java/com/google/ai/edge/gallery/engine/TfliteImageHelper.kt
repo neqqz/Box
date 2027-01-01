@@ -5,8 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import android.graphics.Rect
 
 data class ClassificationPrediction(val label: String, val score: Float)
 
@@ -57,8 +56,7 @@ object TfliteImageHelper {
       }
       val denom = if (maxRgb == 0) 1f else maxRgb.toFloat()
 
-      val inBuf = model.inputBuffer
-      val floats = FloatArray(count * 3)
+      val floats = model.staging
       if (isNchw) {
         for (i in 0 until count) {
           val p = pixels[i]
@@ -75,8 +73,7 @@ object TfliteImageHelper {
           floats[base + 2] = (((p and 0xFF) / denom) - 0.406f) / 0.225f
         }
       }
-      inBuf.asFloatBuffer().put(floats)
-      inBuf.rewind()
+      model.predictStaged()
 
       val outShape = interp.getOutputTensor(0).shape()
       val (outH, outW) =
@@ -86,39 +83,33 @@ object TfliteImageHelper {
           outShape[1] to outShape[2]
         }
       val outCount = outW * outH
-      val outBuf = model.outputBuffer
-      model.predict()
-      outBuf.rewind()
-      val maskVals = FloatArray(outCount)
-      outBuf.asFloatBuffer().get(maskVals)
+      val maskVals = model.staging
 
       // Exact min/max normalization & DST_IN compositing (I1liOilllO.java:221-254).
       var minV = Float.MAX_VALUE
       var maxV = -Float.MAX_VALUE
-      for (v in maskVals) {
+      for (i in 0 until outCount) {
+        val v = maskVals[i]
         if (v < minV) minV = v
         if (v > maxV) maxV = v
       }
       val range = (maxV - minV).let { if (it < 1e-6f) 1f else it }
-      val maskPixels = IntArray(outCount)
+      val maskPixels = if (outCount <= pixels.size) pixels else IntArray(outCount)
       for (i in 0 until outCount) {
         val a = (((maskVals[i] - minV) / range).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
         maskPixels[i] = a shl 24
       }
       val mask = Bitmap.createBitmap(maskPixels, outW, outH, Bitmap.Config.ARGB_8888)
-      val resizedMask = Bitmap.createScaledBitmap(mask, work.width, work.height, true)
-      if (resizedMask !== mask) mask.recycle()
-
       val result = Bitmap.createBitmap(work.width, work.height, Bitmap.Config.ARGB_8888)
       val canvas = Canvas(result)
-      canvas.drawColor(0, PorterDuff.Mode.CLEAR)
       canvas.drawBitmap(work, 0f, 0f, null)
       val paint =
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
           xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
         }
-      canvas.drawBitmap(resizedMask, 0f, 0f, paint)
-      resizedMask.recycle()
+      // Scale during compositing, avoiding an extra full-resolution ARGB mask.
+      canvas.drawBitmap(mask, null, Rect(0, 0, work.width, work.height), paint)
+      mask.recycle()
       if (work !== bitmap) work.recycle()
       result
     }
@@ -138,8 +129,7 @@ object TfliteImageHelper {
       scaled.getPixels(pixels, 0, w, 0, 0, w, h)
       if (scaled !== bitmap) scaled.recycle()
 
-      val inBuf = ByteBuffer.allocateDirect(count * 3 * 4).order(ByteOrder.nativeOrder())
-      val floats = FloatArray(count * 3)
+      val floats = model.staging
       if (isNchw) {
         for (i in 0 until count) {
           val p = pixels[i]
@@ -156,21 +146,16 @@ object TfliteImageHelper {
           floats[base + 2] = ((p and 0xFF) / 127.5f) - 1f
         }
       }
-      inBuf.asFloatBuffer().put(floats)
-      inBuf.rewind()
+      model.predictStaged()
 
       val numClasses = interp.getOutputTensor(0).shape().last()
-      val outBuf = ByteBuffer.allocateDirect(numClasses * 4).order(ByteOrder.nativeOrder())
-      interp.run(inBuf, outBuf)
-      outBuf.rewind()
-      val scores = FloatArray(numClasses)
-      outBuf.asFloatBuffer().get(scores)
-      scores
-        .mapIndexed { idx, score ->
-          ClassificationPrediction(label = labels.getOrElse(idx) { "Class $idx" }, score = score)
-        }
-        .sortedByDescending { it.score }
-        .take(topK)
+      val scores = model.staging
+      topScoreIndices(scores, numClasses, topK).map { idx ->
+        ClassificationPrediction(
+          label = labels.getOrElse(idx) { "Class $idx" },
+          score = scores[idx],
+        )
+      }
     }
 
   suspend fun estimateCrowdCount(model: ImageModel, bitmap: Bitmap): Float =
@@ -183,8 +168,7 @@ object TfliteImageHelper {
       scaled.getPixels(pixels, 0, w, 0, 0, w, h)
       if (scaled !== bitmap) scaled.recycle()
 
-      val inBuf = ByteBuffer.allocateDirect(count * 3 * 4).order(ByteOrder.nativeOrder())
-      val floats = FloatArray(count * 3)
+      val floats = model.staging
       if (isNchw) {
         for (i in 0 until count) {
           val p = pixels[i]
@@ -201,17 +185,12 @@ object TfliteImageHelper {
           floats[base + 2] = (p and 0xFF) / 255f
         }
       }
-      inBuf.asFloatBuffer().put(floats)
-      inBuf.rewind()
+      model.predictStaged()
 
-      val outTensor = interp.getOutputTensor(0)
-      val outBuf =
-        ByteBuffer.allocateDirect(outTensor.numElements() * 4).order(ByteOrder.nativeOrder())
-      interp.run(inBuf, outBuf)
-      outBuf.rewind()
+      val countValues = interp.getOutputTensor(0).numElements()
       var total = 0f
-      while (outBuf.hasRemaining()) {
-        total += outBuf.float.coerceAtLeast(0f)
+      for (i in 0 until countValues) {
+        total += floats[i].coerceAtLeast(0f)
       }
       total
     }

@@ -41,3 +41,23 @@ formatting from inferred class roles. It is a partial map, without R8 line numbe
 The fork pads narrow tiles and clips output to the working image. The Erase
 overlay stores coverage in alpha instead of a separate black-on-white bitmap.
 Comparisons above concern processing and UI state. Pixel parity needs device tests.
+
+## Inference paths
+
+The 3.5.8 JADX listings for Restore (`OOilo1I0`), Upscale (`Oo0lI00l`) and
+Flatten (`IiO0O0`) attempt GPU execution. The fork uses the TensorFlow Lite GPU
+delegate on supported devices and retries on CPU if delegate setup or invocation
+fails. It retains the existing four CPU threads. The APK uses LiteRT CompiledModel,
+so delegate partitioning and latency can differ across devices.
+
+For the image tools, each active session owns its tensor buffers. Fill the entire
+input portion of `staging` before calling `predictStaged()`. Only the output
+portion is valid afterwards. Never read or write this array outside the model
+worker. The tile loops retain overlap during inference and discard it during RGB
+conversion. Camera images for background removal are decoded at up to 2048 px
+on the long edge. Erase subsamples large inputs before the 512 px center crop.
+
+For device comparisons use the same source image, brush mask, model and thermal
+conditions. Measure cold editor entry separately from the first edit and repeated
+edits. Check Logcat for GPU fallback. For llama.cpp record first visible text and
+generation speed separately, using the same model, prompt, context and backend.
