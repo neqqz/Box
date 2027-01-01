@@ -24,6 +24,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.lifecycle.viewModelScope
 import com.google.ai.edge.gallery.data.ConfigKeys
+import com.google.ai.edge.gallery.data.Accelerator
+import com.google.ai.edge.gallery.runtime.LlamaCppModelHelper
+import com.google.ai.edge.gallery.ui.common.saveModelAcceleratorDefault
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.local.ChatRepository
@@ -568,22 +571,22 @@ open class LlmChatViewModelBase() : ChatViewModel() {
     // Show error message.
     addMessage(model = model, message = ChatMessageError(content = errorMessage))
 
-    // Clean up and re-initialize.
-    viewModelScope.launch(Dispatchers.Default) {
-      modelManagerViewModel.cleanupModel(
-        context = context,
-        task = task,
-        model = model,
-        onDone = {
-          modelManagerViewModel.initializeModel(context = context, task = task, model = model)
+    val lostGpu = model.runtimeHelper === LlamaCppModelHelper &&
+      model.getStringConfigValue(key = ConfigKeys.ACCELERATOR, defaultValue = "") == Accelerator.GPU.label &&
+      (errorMessage.contains("ErrorDeviceLost", ignoreCase = true) ||
+        errorMessage.contains("VK_ERROR_DEVICE_LOST", ignoreCase = true))
+    if (lostGpu) {
+      // Retrying the same Vulkan device after device loss can fail during model loading.
+      model.configValues = model.configValues + (ConfigKeys.ACCELERATOR.label to Accelerator.CPU.label)
+      saveModelAcceleratorDefault(context, model.name, Accelerator.CPU.label)
+      modelManagerViewModel.updateConfigValuesUpdateTrigger()
+    }
 
-          // Add a warning message for re-initializing the session.
-          addMessage(
-            model = model,
-            message = ChatMessageWarning(content = "Session re-initialized"),
-          )
-        },
-      )
+    // initializeModel waits for the previous engine to release before loading a new one.
+    modelManagerViewModel.initializeModel(context = context, task = task, model = model, force = true) {
+      val message = if (lostGpu) "GPU unavailable. Switched this model to CPU. Please resend your message."
+        else "Session re-initialized"
+      addMessage(model = model, message = ChatMessageWarning(content = message))
     }
   }
 }

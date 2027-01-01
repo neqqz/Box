@@ -46,6 +46,9 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     model_params.use_mmap = useMmap;
     model_params.use_mlock = useMlock;
     model_params.n_gpu_layers = nGpuLayers;
+    // An empty device list prevents CPU recovery from opening a lost Vulkan device.
+    static ggml_backend_dev_t cpuOnly[] = {nullptr};
+    if (nGpuLayers == 0) model_params.devices = cpuOnly;
     _model = llama_model_load_from_file(model_path, model_params);
     if (!_model) {
         LOGe("failed to load model from %s", model_path);
@@ -53,6 +56,10 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     }
 
     llama_context_params ctx_params = llama_context_default_params();
+    if (nGpuLayers == 0) {
+        ctx_params.offload_kqv = false;
+        ctx_params.op_offload = false;
+    }
     ctx_params.n_ctx = contextSize;
     uint32_t batchSize = std::min<uint32_t>(static_cast<uint32_t>(contextSize), 512u);
     ctx_params.n_batch = batchSize;
