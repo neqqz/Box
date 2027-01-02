@@ -44,7 +44,8 @@ private:
     std::vector<llama_token> _promptTokens;
     std::string _response;
     std::string _cacheResponseTokens;
-    const char *_chatTemplate = nullptr;
+    std::string _stopWindow;
+    std::string _chatTemplate;
     bool _storeChats = true;
     bool _recurrentState = false;
     std::string _assistantRole = "assistant";

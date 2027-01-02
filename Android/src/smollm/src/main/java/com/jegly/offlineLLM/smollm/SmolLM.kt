@@ -43,11 +43,7 @@ class SmolLM {
 
     suspend fun load(modelPath: String, params: InferenceParams = InferenceParams()) =
         withContext(Dispatchers.IO) {
-            val ggufReader = GGUFReader()
-            ggufReader.load(modelPath)
-            val modelContextSize = ggufReader.getContextSize() ?: DefaultParams.CONTEXT_SIZE
-            val autoContextSize = modelContextSize.coerceAtMost(DefaultParams.MAX_AUTO_CONTEXT_SIZE)
-            val modelChatTemplate = ggufReader.getChatTemplate() ?: DefaultParams.CHAT_TEMPLATE
+            // Resolve automatic settings from the model already loaded by llama.cpp.
             nativePtr = loadModel(
                 modelPath,
                 params.minP,
@@ -56,8 +52,8 @@ class SmolLM {
                 params.topK,
                 params.repeatPenalty,
                 params.storeChats,
-                params.contextSize ?: autoContextSize,
-                params.chatTemplate ?: modelChatTemplate,
+                params.contextSize ?: 0L,
+                params.chatTemplate.orEmpty(),
                 params.numThreads,
                 params.useMmap,
                 params.useMlock,

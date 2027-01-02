@@ -252,9 +252,14 @@ private fun applyVulkanEnvOverrides(context: Context) {
 
 private const val TURNIP_SO = "libvulkan_freedreno.so"
 
+// The native Vulkan dispatcher persists across model switches in this process.
+private var turnipReady = false
+
 // Copies the bundled Turnip build into the app's private files dir and loads it through libadrenotools.
 // Report driver setup failures before probing Vulkan.
+@Synchronized
 private fun setupTurnipDriver(context: Context, engine: LlamaCppEngine): String? {
+    if (turnipReady) return null
     return try {
         val dir = java.io.File(context.filesDir, "turnip").apply { mkdirs() }
         val out = java.io.File(dir, TURNIP_SO)
@@ -270,6 +275,7 @@ private fun setupTurnipDriver(context: Context, engine: LlamaCppEngine): String?
         }
         val error = engine.useCustomVulkanDriver(context.applicationInfo.nativeLibraryDir, dir.absolutePath + "/", TURNIP_SO)
         if (error.isEmpty()) {
+            turnipReady = true
             Log.i("Turnip", "Loader ready for ${out.absolutePath}. See ggml_vulkan for the active driver.")
             null
         } else "Turnip initialization failed: $error"

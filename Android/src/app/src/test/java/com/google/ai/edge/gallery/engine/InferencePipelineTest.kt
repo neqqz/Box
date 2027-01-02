@@ -78,4 +78,27 @@ class InferencePipelineTest {
     }
     assertEquals("abc", received.toString())
   }
+
+  @Test
+  fun decodeContinuesDuringThinkingCallback() = runBlocking {
+    val progressed = CompletableDeferred<Unit>()
+    val pieces = flow {
+      emit("<think>a")
+      emit("b</think>")
+      progressed.complete(Unit)
+      emit("answer")
+    }
+    val events = mutableListOf<String>()
+    var now = 0L
+    withTimeout(3000) {
+      pieces.visibleDeltas(LlamaOutput(true), onThinking = {
+        if (it == "a") progressed.await()
+        events.add(it)
+      }) {
+        now += 40_000_000L
+        now
+      }.collect { events.add(it) }
+    }
+    assertEquals(listOf("a", "b", "answer"), events)
+  }
 }

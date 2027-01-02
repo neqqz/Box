@@ -55,6 +55,11 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         throw std::runtime_error("loadModel() failed");
     }
 
+    if (contextSize == 0) {
+        const auto trained = llama_model_n_ctx_train(_model);
+        contextSize = trained > 0 ? std::min<long>(trained, 4096L) : 2048L;
+        LOGi("Automatic context size: %ld", contextSize);
+    }
     llama_context_params ctx_params = llama_context_default_params();
     if (nGpuLayers == 0) {
         ctx_params.offload_kqv = false;
@@ -120,21 +125,13 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
     _formattedMessages = std::vector<char>(llama_n_ctx(_ctx));
     _messages.clear();
 
-    if (chatTemplate == nullptr || strlen(chatTemplate) == 0) {
-        _chatTemplate = llama_model_chat_template(_model, nullptr);
-    } else {
-        _chatTemplate = strdup(chatTemplate);
-    }
-    
-    if (_chatTemplate != nullptr) {
-        std::string tmpl(_chatTemplate);
-        if (tmpl.find("gemma") != std::string::npos || 
-            tmpl.find("<start_of_turn>") != std::string::npos ||
-            tmpl.find("<turn|") != std::string::npos) {
-            _assistantRole = "model";
-        } else {
-            _assistantRole = "assistant";
-        }
+    const char *tmpl = chatTemplate && *chatTemplate
+        ? chatTemplate : llama_model_chat_template(_model, nullptr);
+    _chatTemplate = tmpl && *tmpl ? tmpl : "chatml";
+    if (_chatTemplate.find("gemma") != std::string::npos ||
+        _chatTemplate.find("<start_of_turn>") != std::string::npos ||
+        _chatTemplate.find("<turn|") != std::string::npos) {
+        _assistantRole = "model";
     }
 
     this->_storeChats = storeChats;
@@ -155,7 +152,7 @@ LLMInference::prewarmHistory() {
         return;
     }
     int new_len = llama_chat_apply_template(
-        _chatTemplate,
+        _chatTemplate.c_str(),
         _messages.data(),
         _messages.size(),
         false,
@@ -165,7 +162,7 @@ LLMInference::prewarmHistory() {
     if (new_len > (int)_formattedMessages.size()) {
         _formattedMessages.resize(new_len);
         new_len = llama_chat_apply_template(
-            _chatTemplate,
+            _chatTemplate.c_str(),
             _messages.data(),
             _messages.size(),
             false,
@@ -255,7 +252,7 @@ LLMInference::startCompletion(const char *query, int thinking) {
         addChatMessage(query, "user");
 
         int new_len = llama_chat_apply_template(
-            _chatTemplate,
+            _chatTemplate.c_str(),
             _messages.data(),
             _messages.size(),
             true,
@@ -265,7 +262,7 @@ LLMInference::startCompletion(const char *query, int thinking) {
         if (new_len > (int)_formattedMessages.size()) {
             _formattedMessages.resize(new_len);
             new_len = llama_chat_apply_template(
-                _chatTemplate,
+                _chatTemplate.c_str(),
                 _messages.data(),
                 _messages.size(),
                 true,
@@ -308,6 +305,7 @@ LLMInference::startCompletion(const char *query, int thinking) {
         llama_memory_clear(memory, false);
         keep = 0;
     }
+    _nCtxUsed = static_cast<int>(keep);
     _historyTokens = _promptTokens;
     if (_spec != nullptr) {
         common_speculative_begin(_spec, _historyTokens);
@@ -371,19 +369,21 @@ LLMInference::_emitToken(llama_token token) {
     static const size_t overlap = std::max_element(stop_sequences.begin(), stop_sequences.end(),
         [](const auto& a, const auto& b) { return a.size() < b.size(); })->size() - 1;
     const size_t start = _response.size() > overlap ? _response.size() - overlap : 0;
-    const std::string current_full = _response.substr(start) + _cacheResponseTokens + piece;
+    _cacheResponseTokens += piece;
+    _stopWindow.assign(_response, start, std::string::npos);
+    _stopWindow += _cacheResponseTokens;
     for (const auto& stop : stop_sequences) {
-        if (current_full.find(stop) != std::string::npos) {
+        if (_stopWindow.find(stop) != std::string::npos) {
             if (_storeChats && !_response.empty()) {
                 addChatMessage(_response.c_str(), "assistant");
             }
             _response.clear();
+            _cacheResponseTokens.clear();
             _pendingTokens.clear();
             return "[EOG]";
         }
     }
 
-    _cacheResponseTokens += piece;
     if (_isValidUtf8(_cacheResponseTokens.c_str())) {
         _response += _cacheResponseTokens;
         std::string valid_utf8_piece = _cacheResponseTokens;
@@ -398,9 +398,11 @@ std::string
 LLMInference::completionLoop() {
     auto start = ggml_time_us();
 
+    llama_token nextOut;
     if (_pendingTokens.empty()) {
         uint32_t contextSize = llama_n_ctx(_ctx);
-        _nCtxUsed = llama_memory_seq_pos_max(llama_get_memory(_ctx), 0) + 1;
+        // Only speculative verification may have advanced and rolled back the KV tail.
+        if (_spec) _nCtxUsed = llama_memory_seq_pos_max(llama_get_memory(_ctx), 0) + 1;
         if (_nCtxUsed + _batch->n_tokens > (int)contextSize) {
             throw std::runtime_error("context size reached");
         }
@@ -443,7 +445,7 @@ LLMInference::completionLoop() {
                 draft.resize(_specParams.draft.n_max);
             }
             if (!draft.empty()) {
-                llama_pos pos_base = llama_memory_seq_pos_max(llama_get_memory(_ctx), 0) + 1;
+                llama_pos pos_base = _nCtxUsed;
                 llama_batch v_batch = llama_batch_init(static_cast<int32_t>(1 + draft.size()), 0, 1);
                 common_batch_add(v_batch, id_tgt, pos_base, { 0 }, true);
                 for (size_t i = 0; i < draft.size(); ++i) {
@@ -452,7 +454,6 @@ LLMInference::completionLoop() {
 
                 if (llama_decode(_ctx, v_batch) == 0) {
                     drafted = true;
-                    _pendingTokens.push_back(id_tgt);
                     _historyTokens.push_back(id_tgt);
 
                     uint16_t n_accepted = 0;
@@ -490,18 +491,18 @@ LLMInference::completionLoop() {
             }
         }
 
+        nextOut = id_tgt;
         if (!drafted) {
-            _pendingTokens.push_back(id_tgt);
             _historyTokens.push_back(id_tgt);
             _currToken = id_tgt;
         }
 
         _batch->token = &_currToken;
         _batch->n_tokens = 1;
+    } else {
+        nextOut = _pendingTokens.front();
+        _pendingTokens.pop_front();
     }
-
-    llama_token nextOut = _pendingTokens.front();
-    _pendingTokens.pop_front();
 
     if (_isFirstToken) {
         _isFirstToken = false;
