@@ -1,0 +1,54 @@
+Adapt ggml-org/llama.cpp 8bf88ba9 (subgroup arithmetic), 78ffbaa1 and
+6530e17a (large-head attention) for Android. Log the enumerated driver.
+
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -2996,6 +2996,13 @@
+
+     if (!reduce_block_rows && !ggml_vk_flash_attn_scalar_shmem_support(device, result, hsk, hsv, f32acc, kv_type)) {
+         result.block_rows /= 2;
++    }
++
++    // Qwen's 256-wide heads spill registers with 16 rows per scalar FA group
++    // on Adreno. The Android vendor driver needs smaller groups than Turnip.
++    if (device->vendor_id == VK_VENDOR_ID_QUALCOMM && (hsk > 128 || hsv > 128)) {
++        const uint32_t limit = device->driver_id == vk::DriverId::eQualcommProprietary ? 4u : 8u;
++        result.block_rows = std::min(result.block_rows, limit);
+     }
+
+     // On AMD RDNA, for small head sizes and big batch size the shader uses few registers, so too many subgroups get scheduled
+@@ -5116,6 +5123,11 @@
+             device->subgroup_arithmetic = false;
+         }
+ #endif
++        // The proprietary driver miscomputes subgroupAdd after divergent branches
++        // in ADD + RMS_NORM. Keep Turnip's native subgroup arithmetic.
++        if (device->driver_id == vk::DriverId::eQualcommProprietary) {
++            device->subgroup_arithmetic = false;
++        }
+         device->subgroup_shuffle = (vk11_props.subgroupSupportedStages & vk::ShaderStageFlagBits::eCompute) &&
+                                    (vk11_props.subgroupSupportedOperations & vk::SubgroupFeatureFlagBits::eShuffle);
+         device->subgroup_clustered = (vk11_props.subgroupSupportedStages & vk::ShaderStageFlagBits::eCompute) &&
+@@ -5801,8 +5813,8 @@
+     std::string matrix_cores = coopmat2_support ? "NV_coopmat2" : coopmat_support ? "KHR_coopmat" : "none";
+
+     std::string device_name = props2.properties.deviceName.data();
+-    GGML_LOG_DEBUG("ggml_vulkan: %zu = %s (%s) | uma: %d | fp16: %d | bf16: %d | warp size: %zu | shared memory: %d | int dot: %d | matrix cores: %s\n",
+-              idx, device_name.c_str(), driver_props.driverName.data(), uma, fp16, bf16, subgroup_size,
++    GGML_LOG_INFO("ggml_vulkan: %zu = %s (%s, %s) | uma: %d | fp16: %d | bf16: %d | warp size: %zu | shared memory: %d | int dot: %d | matrix cores: %s\n",
++              idx, device_name.c_str(), driver_props.driverName.data(), driver_props.driverInfo.data(), uma, fp16, bf16, subgroup_size,
+               props2.properties.limits.maxComputeSharedMemorySize, integer_dot_product, matrix_cores.c_str());
+
+     if (props2.properties.deviceType == vk::PhysicalDeviceType::eCpu) {
+@@ -6020,8 +6032,9 @@
+ #endif
+                             break;
+                         case VK_VENDOR_ID_QUALCOMM:
+-                            driver_priorities[vk::DriverId::eQualcommProprietary] = 1;
+-                            driver_priorities[vk::DriverId::eMesaTurnip] = 2;
++                            // If both drivers enumerate the same GPU, honor the selected loader.
++                            driver_priorities[vk::DriverId::eQualcommProprietary] = getenv("GGML_VK_PROC_ADDR") ? 2 : 1;
++                            driver_priorities[vk::DriverId::eMesaTurnip] = getenv("GGML_VK_PROC_ADDR") ? 1 : 2;
+                             break;
+                     }
+                     driver_priorities[vk::DriverId::eMesaDozen] = 100;

@@ -270,7 +270,7 @@ private fun setupTurnipDriver(context: Context, engine: LlamaCppEngine): String?
         }
         val error = engine.useCustomVulkanDriver(context.applicationInfo.nativeLibraryDir, dir.absolutePath + "/", TURNIP_SO)
         if (error.isEmpty()) {
-            Log.i("Turnip", "Loaded ${out.absolutePath}")
+            Log.i("Turnip", "Loader ready for ${out.absolutePath}. See ggml_vulkan for the active driver.")
             null
         } else "Turnip initialization failed: $error"
     } catch (e: Exception) {

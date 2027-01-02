@@ -1,6 +1,16 @@
 --- a/src/hook/hook_impl.cpp
 +++ b/src/hook/hook_impl.cpp
-@@ -53,7 +53,8 @@
+@@ -39,5 +39,9 @@
+     auto fallback{[&]() {
++        if (hook_params->featureFlags & ADRENOTOOLS_DRIVER_CUSTOM) {
++            LOGI("Custom Vulkan driver failed, refusing to substitute the system driver");
++            return static_cast<void *>(nullptr);
++        }
+         LOGI("hook_android_dlopen_ext: falling back!");
+         return android_dlopen_ext(filename, flags, extinfo);
+     }};
+
+@@ -53,7 +57,8 @@
      }
  
      // customDriverDir will be empty if ADRENOTOOLS_DRIVER_CUSTOM isn't set therefore it's fine to have either way
@@ -10,7 +20,7 @@
                                             hook_params->hookLibDir.c_str(), ANDROID_NAMESPACE_TYPE_SHARED,
                                             nullptr, extinfo->library_namespace)};
      if (!driverNs) {
-@@ -67,13 +68,17 @@
+@@ -67,13 +72,17 @@
      // Preload ourself, a new instance will be created since we have different linker ancestory
      // If we don't preload we get a weird issue where despite being in NEEDED of the hook lib the hook's symbols will overwrite ours and cause an infinite loop
      auto hookImpl{linkernsbypass_namespace_dlopen("libhook_impl.so", RTLD_NOW, driverNs)};

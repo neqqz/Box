@@ -1,0 +1,131 @@
+Backport ggml-org/llama.cpp b387ddfd84b4 (graph dependencies) and
+52624716156a (strided matmul bindings) to Box's d77599234ea6.
+
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -7315,6 +7315,12 @@
+         (tensor->ne[3] == 1 || tensor->nb[3] == tensor->nb[2]*tensor->ne[2]);
+ }
+
++// A view can have contiguous rows yet retain the stride of the full KV cache.
++// Only staged tensors are guaranteed to have tightly packed batches.
++static uint32_t ggml_vk_batch_stride(const ggml_tensor * tensor) {
++    return (uint32_t)(tensor->nb[2] / ggml_type_size(tensor->type) * ggml_blck_size(tensor->type));
++}
++
+ static vk_pipeline ggml_vk_get_cpy_pipeline(ggml_backend_vk_context * ctx, const ggml_tensor * src, const ggml_tensor * dst, ggml_type to) {
+
+     // Choose "contiguous copy" shader if src/dst are contiguous
+@@ -7740,8 +7746,12 @@
+         }
+     }
+
+-    uint32_t stride_batch_x = ne00*ne01;
+-    uint32_t stride_batch_y = ne10*ne11;
++    // Bound the entire view, including gaps between heads, but no unrelated rows.
++    const uint64_t x_range = qx_needs_dequant ? x_sz : ggml_nbytes(src0);
++    const uint64_t y_range = (qy_needs_dequant || quantize_y) ? y_sz : ggml_nbytes(src1);
++
++    uint32_t stride_batch_x = qx_needs_dequant ? ne00*ne01 : ggml_vk_batch_stride(src0);
++    uint32_t stride_batch_y = (qy_needs_dequant || quantize_y) ? ne10*ne11 : ggml_vk_batch_stride(src1);
+
+     if (!ggml_vk_dim01_contiguous(src0) && !qx_needs_dequant) {
+         stride_batch_x = src0->nb[0] / ggml_type_size(src0->type);
+@@ -7754,7 +7764,7 @@
+     // compute
+     ggml_vk_matmul(
+         ctx, subctx, pipeline,
+-        { d_X, x_buf_offset, x_sz }, { d_Y, y_buf_offset, y_sz },
++        { d_X, x_buf_offset, x_range }, { d_Y, y_buf_offset, y_range },
+         ggml_vk_subbuffer(ctx, d_D, d_buf_offset), { ctx->prealloc_split_k, 0, d_sz * split_k },
+         ne01, ne11, ne10,
+         ne10, ne10, stride_d, stride_batch_x, stride_batch_y, stride_batch_d,
+@@ -8007,8 +8017,8 @@
+     }
+
+     // For batch_n, the A matrix is the same for each batch, and B/D use the row stride as the batch stride
+-    uint32_t stride_batch_x = batch_n ? 0 : ne00*ne01;
+-    uint32_t stride_batch_y = batch_n ? ne10 : (ne10*ne11);
++    uint32_t stride_batch_x = batch_n ? 0 : (qx_needs_dequant ? ne00*ne01 : ggml_vk_batch_stride(src0));
++    uint32_t stride_batch_y = batch_n ? ne10 : ((qy_needs_dequant || quantize_y) ? ne10*ne11 : ggml_vk_batch_stride(src1));
+     uint32_t stride_batch_d = batch_n ? ne20 : (ne20*ne21);
+
+     if (!ggml_vk_dim01_contiguous(src0) && !qx_needs_dequant) {
+@@ -8591,8 +8601,12 @@
+     }
+     ggml_vk_sync_buffers(ctx, subctx);
+
+-    uint32_t stride_batch_x = ne00*ne01;
+-    uint32_t stride_batch_y = ne10*ne11;
++    // Bound the entire view, including gaps between heads, but no unrelated rows.
++    const uint64_t x_range = qx_needs_dequant ? x_sz : ggml_nbytes(src0);
++    const uint64_t y_range = (qy_needs_dequant || quantize_y) ? y_sz : ggml_nbytes(src1);
++
++    uint32_t stride_batch_x = qx_needs_dequant ? ne00*ne01 : ggml_vk_batch_stride(src0);
++    uint32_t stride_batch_y = (qy_needs_dequant || quantize_y) ? ne10*ne11 : ggml_vk_batch_stride(src1);
+
+     if (!ggml_vk_dim01_contiguous(src0) && !qx_needs_dequant) {
+         stride_batch_x = src0->nb[0] / ggml_type_size(src0->type);
+@@ -8605,7 +8619,7 @@
+     // compute
+     ggml_vk_matmul_id(
+         ctx, subctx, pipeline,
+-        { d_X, x_buf_offset, x_sz }, { d_Y, y_buf_offset, y_sz },
++        { d_X, x_buf_offset, x_range }, { d_Y, y_buf_offset, y_range },
+         { d_D, d_buf_offset, d_sz }, { d_ids, ids_buf_offset, ids_sz }, expert_count_buf,
+         ne01, ne21, ne10, ne10, ne10, ne01,
+         stride_batch_x, stride_batch_y, ne20*ne21,
+@@ -8786,7 +8800,8 @@
+         }
+     }
+
+-    uint32_t stride_batch_y = ne10*ne11;
++    uint32_t stride_batch_x = qx_needs_dequant ? ne00*ne01 : ggml_vk_batch_stride(src0);
++    uint32_t stride_batch_y = (qy_needs_dequant || quantize_y) ? ne10*ne11 : ggml_vk_batch_stride(src1);
+
+     if (!ggml_vk_dim01_contiguous(src1) && !qy_needs_dequant) {
+         stride_batch_y = src1->nb[2] / ggml_type_size(src1->type);
+@@ -8829,7 +8844,7 @@
+     for (uint32_t expert_i1 = 0; expert_i1 < nei1; ++expert_i1) {
+         const vk_mat_vec_id_push_constants pc = {
+             (uint32_t)ne00, (uint32_t)ne10, (uint32_t)ne10, (uint32_t)ne01,
+-            (uint32_t)(ne00 * ne01), stride_batch_y, (uint32_t)(ne20 * ne21),
++            stride_batch_x, stride_batch_y, (uint32_t)(ne20 * ne21),
+             fusion_flags,
+             (uint32_t)nei0, (uint32_t)ne11, expert_i1, nbi1
+         };
+@@ -14856,21 +14871,26 @@
+         return;
+     }
+
+-    auto const &is_empty = [](ggml_tensor * node) -> bool {
++    auto const &is_empty = [](const ggml_tensor * node) -> bool {
+         return node->op == GGML_OP_NONE || node->op == GGML_OP_RESHAPE || node->op == GGML_OP_TRANSPOSE || node->op == GGML_OP_VIEW || node->op == GGML_OP_PERMUTE;
+     };
+
+-    auto const &is_src_of = [](const ggml_tensor *dst, const ggml_tensor *src) -> bool {
++    auto const &is_src_of = [&is_empty](const ggml_tensor * dst, const ggml_tensor * src) -> bool {
++        auto base = [](const ggml_tensor * t) { return t->view_src ? t->view_src : t; };
++        if (base(dst) == base(src)) {
++            return true;
++        }
++        // Distinct views can read and overwrite the same recurrent state. Only
++        // actual compute nodes access the bytes, view creation itself is free.
++        const bool accesses_data = !is_empty(dst) && !is_empty(src);
+         for (uint32_t s = 0; s < GGML_MAX_SRC; ++s) {
+             if (dst->src[s] == src) {
+                 return true;
+             }
+-        }
+-        // implicit dependency if they view the same tensor
+-        const ggml_tensor *dst2 = dst->view_src ? dst->view_src : dst;
+-        const ggml_tensor *src2 = src->view_src ? src->view_src : src;
+-        if (dst2 == src2) {
+-            return true;
++            if (accesses_data && ((dst->src[s] && base(dst->src[s]) == base(src)) ||
++                                  (src->src[s] && base(src->src[s]) == base(dst)))) {
++                return true;
++            }
+         }
+         return false;
+     };
