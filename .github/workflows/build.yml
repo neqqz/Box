@@ -69,8 +69,10 @@ jobs:
       - name: Apply Turnip loader and Hexagon integration patches
         working-directory: Android/src/llama.cpp
         run: |
+          git apply ../../patches/ggml-vulkan-adreno-flash-attn.patch
           # Preserve both bytes of packed quantized weights on Adreno.
           git apply ../../patches/ggml-vulkan-adreno-unpack8.patch
+          git apply ../../patches/ggml-vulkan-kquant-scales.patch
           git apply ../../patches/ggml-vulkan-box-proc-addr.patch
           git apply ../../patches/ggml-hexagon-null-device.patch
 
