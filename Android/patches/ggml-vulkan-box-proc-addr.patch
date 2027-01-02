@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-index 702a249..67dc6c5 100644
+index 69c24bb..b0e81a0 100644
 --- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 +++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-@@ -74,6 +74,8 @@ DispatchLoaderDynamic & ggml_vk_default_dispatcher();
+@@ -81,6 +81,8 @@ DispatchLoaderDynamic & ggml_vk_default_dispatcher();
  
  #include "ggml-vulkan-shaders.hpp"
  
@@ -11,7 +11,16 @@ index 702a249..67dc6c5 100644
  // remove this once it's more widely available in the SDK
  #if !defined(VK_KHR_shader_bfloat16)
  
-@@ -5408,7 +5410,7 @@ static vk_device ggml_vk_get_device(size_t idx) {
+@@ -5281,7 +5283,7 @@ static vk_device ggml_vk_get_device(size_t idx) {
+         }
+ #endif
+ 
+-        vkGetPhysicalDeviceFeatures2(device->physical_device, &device_features2);
++        ggml_vk_default_dispatcher().vkGetPhysicalDeviceFeatures2(device->physical_device, &device_features2);
+ 
+         device->pipeline_executable_properties_support = pipeline_executable_properties_support;
+ 
+@@ -5417,7 +5419,7 @@ static vk_device ggml_vk_get_device(size_t idx) {
              std::vector<VkCooperativeMatrixPropertiesKHR> cm_props;
  
              PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR pfn_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR =
@@ -20,7 +29,16 @@ index 702a249..67dc6c5 100644
  
              uint32_t cm_props_num;
  
-@@ -5805,6 +5807,19 @@ DispatchLoaderDynamic & ggml_vk_default_dispatcher() {
+@@ -5768,7 +5770,7 @@ static void ggml_vk_print_gpu_info(size_t idx) {
+     }
+ #endif
+ 
+-    vkGetPhysicalDeviceFeatures2(physical_device, &device_features2);
++    ggml_vk_default_dispatcher().vkGetPhysicalDeviceFeatures2(physical_device, &device_features2);
+ 
+     fp16 = fp16 && vk12_features.shaderFloat16;
+ 
+@@ -5814,6 +5816,19 @@ DispatchLoaderDynamic & ggml_vk_default_dispatcher() {
      return ggml_vk_default_dispatcher_instance;
  }
  
@@ -40,7 +58,7 @@ index 702a249..67dc6c5 100644
  static void ggml_vk_instance_init() {
      if (vk_instance_initialized) {
          return;
-@@ -5812,7 +5827,7 @@ static void ggml_vk_instance_init() {
+@@ -5821,7 +5836,7 @@ static void ggml_vk_instance_init() {
      VK_LOG_DEBUG("ggml_vk_instance_init()");
  
      // See https://github.com/KhronosGroup/Vulkan-Hpp?tab=readme-ov-file#extensions--per-device-function-pointers-
@@ -49,7 +67,7 @@ index 702a249..67dc6c5 100644
  
      uint32_t api_version = vk::enumerateInstanceVersion();
  
-@@ -5869,12 +5884,12 @@ static void ggml_vk_instance_init() {
+@@ -5878,12 +5893,12 @@ static void ggml_vk_instance_init() {
  
      if (debug_utils_ext) {
          vk_instance.debug_utils_support              = true;
@@ -68,3 +86,39 @@ index 702a249..67dc6c5 100644
      }
  
      vk_perf_logger_enabled = getenv("GGML_VK_PERF_LOGGER") != nullptr;
+@@ -6821,7 +6836,7 @@ static void ggml_vk_buffer_write_nc_async(ggml_backend_vk_context * ctx, vk_cont
+     VkBufferCopy buf_copy{ 0, offset, copy_size };
+ 
+     ggml_vk_sync_buffers(ctx, subctx);
+-    vkCmdCopyBuffer(subctx->s->buffer->buf, (VkBuffer)staging->buffer, (VkBuffer)dst->buffer, 1, &buf_copy);
++    ggml_vk_default_dispatcher().vkCmdCopyBuffer(subctx->s->buffer->buf, (VkBuffer)staging->buffer, (VkBuffer)dst->buffer, 1, &buf_copy);
+ 
+     for (uint64_t i3 = 0; i3 < ne3; i3++) {
+         for (uint64_t i2 = 0; i2 < ne2; i2++) {
+@@ -6892,7 +6907,7 @@ static bool ggml_vk_buffer_write_2d_async(vk_context subctx, vk_buffer& dst, siz
+         copy_size};
+ 
+     ggml_vk_sync_buffers(nullptr, subctx);
+-    vkCmdCopyBuffer(subctx->s->buffer->buf, (VkBuffer)staging_buffer->buffer, (VkBuffer)dst->buffer, 1, &buf_copy);
++    ggml_vk_default_dispatcher().vkCmdCopyBuffer(subctx->s->buffer->buf, (VkBuffer)staging_buffer->buffer, (VkBuffer)dst->buffer, 1, &buf_copy);
+ 
+     if (width == spitch) {
+         deferred_memcpy((uint8_t *)staging_buffer->ptr, src, width * height, &subctx->in_memcpys);
+@@ -7043,7 +7058,7 @@ static void ggml_vk_buffer_copy_async(vk_context& ctx, vk_buffer& dst, size_t ds
+ 
+     VkBufferCopy bc{ src_offset, dst_offset, size };
+ 
+-    vkCmdCopyBuffer(ctx->s->buffer->buf, (VkBuffer)src->buffer, (VkBuffer)dst->buffer, 1, &bc);
++    ggml_vk_default_dispatcher().vkCmdCopyBuffer(ctx->s->buffer->buf, (VkBuffer)src->buffer, (VkBuffer)dst->buffer, 1, &bc);
+ }
+ 
+ static void ggml_vk_buffer_copy(vk_buffer& dst, size_t dst_offset, vk_buffer& src, size_t src_offset, size_t size) {
+@@ -16169,7 +16184,7 @@ static bool ggml_vk_device_is_supported(const vk::PhysicalDevice & vkdev) {
+     vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+     device_features2.pNext = &vk11_features;
+ 
+-    vkGetPhysicalDeviceFeatures2(vkdev, &device_features2);
++    ggml_vk_default_dispatcher().vkGetPhysicalDeviceFeatures2(vkdev, &device_features2);
+ 
+     return vk11_features.storageBuffer16BitAccess;
+ }
