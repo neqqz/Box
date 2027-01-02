@@ -77,6 +77,8 @@ jobs:
           git apply ../../patches/ggml-vulkan-state-views.patch
           git apply ../../patches/ggml-vulkan-adreno-driver.patch
           git apply ../../patches/ggml-vulkan-warptile-subgroup.patch
+          git apply ../../patches/ggml-vulkan-turnip-matvec.patch
+          git apply ../../patches/llama-indexed-penalties.patch
           git apply ../../patches/ggml-hexagon-null-device.patch
 
       - name: Configure release signing if secrets are present

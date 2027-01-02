@@ -46,6 +46,7 @@ private:
     std::string _cacheResponseTokens;
     const char *_chatTemplate = nullptr;
     bool _storeChats = true;
+    bool _recurrentState = false;
     std::string _assistantRole = "assistant";
 
     int64_t _responseGenerationTime = 0;

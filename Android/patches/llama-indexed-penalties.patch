@@ -1,0 +1,61 @@
+--- a/src/llama-sampler.cpp
++++ b/src/llama-sampler.cpp
+@@ -2674,26 +2674,40 @@
+         return;
+     }
+
+-    // Apply frequency and presence penalties to the cur_p
+-    for (size_t i = 0; i < cur_p->size; ++i) {
+-        const auto token_iter = ctx->token_count.find(cur_p->data[i].id);
+-        if (token_iter == ctx->token_count.end()) {
+-            continue;
+-        }
+-
+-        const int count = token_iter->second;
+-
++    // Before top-k the full vocabulary is indexed by token ID. Validate the
++    // handful of IDs we will touch before changing any logits, since other
++    // sampler chains can pass filtered or reordered candidates.
++    const auto penalize = [&](llama_token_data & candidate, int count) {
+         assert(count > 0 && count <= ctx->penalty_last_n);
+-
+-        // The academic publication that described this technique actually just only divided, but that would cause tokens with negative logits to become more likely, which is obviously wrong.
+-        // This is common fix for this problem, which is to multiply by the penalty instead of dividing.
+-        if (cur_p->data[i].logit <= 0) {
+-            cur_p->data[i].logit *= ctx->penalty_repeat;
++        if (candidate.logit <= 0) {
++            candidate.logit *= ctx->penalty_repeat;
+         } else {
+-            cur_p->data[i].logit /= ctx->penalty_repeat;
+-        }
+-
+-        cur_p->data[i].logit -= float(count) * ctx->penalty_freq + float(count > 0) * ctx->penalty_present;
++            candidate.logit /= ctx->penalty_repeat;
++        }
++        candidate.logit -= float(count) * ctx->penalty_freq + ctx->penalty_present;
++    };
++
++    bool indexed = !cur_p->sorted && ctx->token_count.size() < cur_p->size;
++    if (indexed) {
++        for (const auto & item : ctx->token_count) {
++            const llama_token id = item.first;
++            if (id < 0 || size_t(id) >= cur_p->size || cur_p->data[id].id != id) {
++                indexed = false;
++                break;
++            }
++        }
++    }
++    if (indexed) {
++        for (const auto & item : ctx->token_count) {
++            penalize(cur_p->data[item.first], item.second);
++        }
++    } else {
++        for (size_t i = 0; i < cur_p->size; ++i) {
++            const auto it = ctx->token_count.find(cur_p->data[i].id);
++            if (it != ctx->token_count.end()) {
++                penalize(cur_p->data[i], it->second);
++            }
++        }
+     }
+
+     cur_p->sorted = false;

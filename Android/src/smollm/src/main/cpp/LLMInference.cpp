@@ -78,7 +78,8 @@ LLMInference::loadModel(const char *model_path, float minP, float temperature, f
         throw std::runtime_error("llama_new_context_with_model() returned null");
     }
 
-    if (enableSpeculativeDecoding) {
+    _recurrentState = llama_model_is_recurrent(_model) || llama_model_is_hybrid(_model);
+    if (enableSpeculativeDecoding && !_recurrentState) {
         _specParams = common_params_speculative{};
         _specParams.type = COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE;
         _specParams.draft.n_max = 6;
@@ -299,8 +300,9 @@ LLMInference::startCompletion(const char *query, int thinking) {
     _pendingTokens.clear();
     auto memory = llama_get_memory(_ctx);
     const int decoded = llama_memory_seq_pos_max(memory, 0) + 1;
-    size_t keep = _storeChats && decoded > 0 && llama_memory_seq_pos_min(memory, 0) == 0
-        ? reusablePrefix(_historyTokens, _promptTokens, decoded) : 0;
+    size_t keep = _storeChats && decoded > 0
+        ? reusablePrefix(_historyTokens, _promptTokens, decoded, _recurrentState,
+                         llama_memory_seq_pos_min(memory, 0)) : 0;
     // Recurrent backends may not support rolling back a partial sequence.
     if (!keep || (keep < static_cast<size_t>(decoded) && !llama_memory_seq_rm(memory, 0, keep, -1))) {
         llama_memory_clear(memory, false);
@@ -433,8 +435,8 @@ LLMInference::completionLoop() {
         }
 
         bool drafted = false;
-        if (!_isFirstToken && _spec != nullptr && !llama_model_is_recurrent(_model) &&
-            !llama_model_is_hybrid(_model) && _nCtxUsed + _specParams.draft.n_max + 2 < (int)contextSize) {
+        if (!_isFirstToken && _spec != nullptr &&
+            _nCtxUsed + _specParams.draft.n_max + 2 < (int)contextSize) {
             llama_tokens draft = common_speculative_draft(_spec, _specParams, _historyTokens, id_tgt);
             // Verify only the tokens budgeted by the context guard above.
             if (draft.size() > static_cast<size_t>(_specParams.draft.n_max)) {
